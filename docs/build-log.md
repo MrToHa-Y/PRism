@@ -166,3 +166,39 @@
 - В `apps/api/.env` исправить `LLM_BASE_URL` на `https://generativelanguage.googleapis.com/v1beta/openai/` (сейчас значение без `https://`, сервер с ним не стартует).
 
 **Дальше:** Фаза 4 — регистрация, вход, JWT, роли, пользователи.
+
+## Фаза 4. Аутентификация (access-токен), роли, пользователи — 2026-12-02
+
+**Сделано**
+
+- `services/auth.service.js`: `register` (роль всегда USER, `P2002` → 409 `EMAIL_TAKEN`), `login` (фиктивный bcrypt-хеш для несуществующего email — одинаковое время и текст ответа; `lastLoginAt`), `getMe`, `changePassword`, `signAccessToken` / `verifyAccessToken` (HS256, `sub`, `role`, `aud = prism:access`; `alg: none` и чужая аудитория отклоняются; истёкший → `TOKEN_EXPIRED`).
+- `services/user.service.js`: `listUsers` (поиск по email и имени, фильтр по роли, пагинация, `analysesCount`), `updateRole` (своя роль → 409 `CANNOT_CHANGE_OWN_ROLE`, нет пользователя → 404), `updateProfile`.
+- `services/access.service.js` (заготовки для Фазы 7): `canAccessAnalysis`, `analysisScopeWhere`, `canManageRepository`, `repositoryScopeWhere`, `assertAnalysisAccess` (404 / 403).
+- `middleware/requireAuth.js`, `requireRole.js`, `rateLimit.js` (`loginLimiter` 10/15 мин на IP + email, `registerLimiter` 5/час на IP, `analysesLimiter` 30/час на пользователя, `apiLimiter` 600/15 мин на IP кроме health/ready; память; 429 `RATE_LIMITED` + `Retry-After`).
+- Маршруты и контроллеры `auth.*` (register, login, me, password) и `users.*` (список, смена роли, своё имя); `apiLimiter` на всём `/api`.
+- `utils/publicUser.js`: в `publicUserSelect` добавлен `lastLoginAt`, чтобы совпадать со схемой `publicUser` из `@prism/shared`.
+- OpenAPI: 7 новых путей (теги «Авторизация», «Пользователи»), `security: bearerAuth`, ответы ошибок со ссылкой на `ErrorResponse`.
+- Тесты: помощники `api()` (проверяет **каждый** ответ на ключи `passwordHash` и `tokenHash` на любой глубине), `factories.js`, `auth.js`; `auth.test.js`, `users.test.js`, начало `rbac.test.js`, `access.service.test.js`, юнит `requireRole`. `setup.js` обнуляет лимиты после каждого теста.
+- README: `services`, `middleware`, `routes`, `utils`, `tests`.
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| Сценарии `auth.test.js` | 18 тестов зелёные: 201 регистрация, 400 с `role`, роль в базе USER, 409 повторный email, 200 вход, одинаковый 401 для неверного пароля и несуществующего email, 401 без токена на `/auth/me`, 429 после 10 попыток |
+| Сценарии `users.test.js` | 8 тестов зелёные: список без `passwordHash`, смена роли, 409 на свою роль |
+| Ни один ответ не содержит `passwordHash` | Все интеграционные запросы идут через `api()` с рекурсивной проверкой ответа; тест в `rbac.test.js` подтверждает, что проверка срабатывает |
+| `npm test -w @prism/api` | 9 файлов, 99 тестов — зелёные |
+| Покрытие (middleware, services) | 98,7% строк, 93,4% ветвей, 97,6% функций |
+| Живой сервер | Вход `admin@prism.local` → 200, токен на 900 с; `GET /api/users` с токеном → 200 |
+| `npm run lint`, `prettier --check .` | 0 ошибок |
+| `npm audit --omit=dev` | 0 уязвимостей |
+
+**Отложено по плану ТЗ**
+
+- Refresh-cookie при входе, отзыв сессий при смене пароля — Фаза 9 (токены и сессии). Тест «200 вход + Set-Cookie» будет дополнен там.
+- Запись в аудит при смене роли и пароля — Фаза 12 (`audit.service.js`).
+- `POST /auth/demo-login` — не входит в список Фазы 4; добавить вместе с демо-режимом.
+- ADR 0006 (роль из токена, смена роли действует со следующего access-токена) — в Фазе 17 вместе с остальными ADR.
+
+**Дальше:** Фаза 5 — GitHub-клиент (live + fixtures), 6 эталонных PR, контекст анализа.

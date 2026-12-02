@@ -2,15 +2,15 @@
 
 Здесь создаются объекты, которые должны существовать в приложении в одном экземпляре: проверенные переменные окружения, фича-флаги, логгер, подключения к PostgreSQL и Redis, версии.
 
-| Файл | Что экспортирует |
-|---|---|
+| Файл            | Что экспортирует                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
 | `env-schema.js` | `envSchema` (Zod-схема всех переменных), `formatEnvIssues`, `EXAMPLE_JWT_SECRET`. Без побочных эффектов |
-| `env.js` | `env` — проверенный объект настроек; `parseEnv(source)` для тестов |
-| `flags.js` | `flags`, `isEnabled(name)`, `publicFlags()`, `assertFlagName(name)` |
-| `logger.js` | `logger` (pino) и список `REDACT_PATHS` |
-| `prisma.js` | `prisma` — единственный `PrismaClient` |
-| `redis.js` | `getRedis()`, `redisHealthy()` |
-| `version.js` | `APP_VERSION`, `ENGINE_VERSION` |
+| `env.js`        | `env` — проверенный объект настроек; `parseEnv(source)` для тестов                                      |
+| `flags.js`      | `flags`, `isEnabled(name)`, `publicFlags()`, `assertFlagName(name)`                                     |
+| `logger.js`     | `logger` (pino) и список `REDACT_PATHS`                                                                 |
+| `prisma.js`     | `prisma` — единственный `PrismaClient`                                                                  |
+| `redis.js`      | `getRedis()`, `redisHealthy()`                                                                          |
+| `version.js`    | `APP_VERSION`, `ENGINE_VERSION`                                                                         |
 
 ## env-schema.js и env.js — переменные окружения
 

@@ -2,14 +2,14 @@
 
 Функции без состояния, которые нужны в нескольких сервисах. Ни одна из них не обращается к базе.
 
-| Файл | Функции | Где используется |
-|---|---|---|
-| `HttpError.js` | `HttpError`, фабрики `badRequest`, `unauthorized`, `forbidden`, `notFound`, `conflict`, `tooMany`, `badGateway`, `unavailable` | Сервисы и middleware бросают ошибки с кодом |
-| `publicUser.js` | `publicUserSelect`, `toPublicUser(user)` | Любая выдача пользователя наружу |
-| `crypto.js` | `randomToken`, `sha256`, `hmacSha256`, `safeEqual` | Refresh-токены, подписи вебхуков, state GitHub |
-| `pagination.js` | `toSkipTake`, `buildMeta` | Все списки с пагинацией |
-| `cookies.js` | `setRefreshCookie`, `clearRefreshCookie`, `REFRESH_COOKIE` | Вход, refresh, выход |
-| `time.js` | `daysBetween`, `startOfDayUtc`, `addDays`, `parseDuration` | Правила, статистика, сроки токенов |
+| Файл            | Функции                                                                                                                        | Где используется                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| `HttpError.js`  | `HttpError`, фабрики `badRequest`, `unauthorized`, `forbidden`, `notFound`, `conflict`, `tooMany`, `badGateway`, `unavailable` | Сервисы и middleware бросают ошибки с кодом    |
+| `publicUser.js` | `publicUserSelect`, `toPublicUser(user)`                                                                                       | Любая выдача пользователя наружу               |
+| `crypto.js`     | `randomToken`, `sha256`, `hmacSha256`, `safeEqual`                                                                             | Refresh-токены, подписи вебхуков, state GitHub |
+| `pagination.js` | `toSkipTake`, `buildMeta`                                                                                                      | Все списки с пагинацией                        |
+| `cookies.js`    | `setRefreshCookie`, `clearRefreshCookie`, `REFRESH_COOKIE`                                                                     | Вход, refresh, выход                           |
+| `time.js`       | `daysBetween`, `startOfDayUtc`, `addDays`, `parseDuration`                                                                     | Правила, статистика, сроки токенов             |
 
 ## HttpError.js
 
@@ -27,7 +27,7 @@ throw forbidden()
 
 `passwordHash` не должен попасть ни в один ответ. Поэтому выдача пользователя всегда идёт через одно из двух:
 
-- `publicUserSelect` — для `select` в Prisma: база даже не возвращает хеш, в том числе во вложенных объектах (`createdBy: { select: publicUserSelect }`);
+- `publicUserSelect` (id, email, name, role, githubLogin, lastLoginAt, createdAt) — для `select` в Prisma: база даже не возвращает хеш, в том числе во вложенных объектах (`createdBy: { select: publicUserSelect }`);
 - `toPublicUser(user)` — когда объект уже загружен целиком: копирует только безопасные поля.
 
 ## crypto.js

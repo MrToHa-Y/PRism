@@ -4,6 +4,7 @@ import { flags } from "../../src/config/flags.js"
 import { notFound } from "../../src/middleware/notFound.js"
 import { requestId } from "../../src/middleware/requestId.js"
 import { requireFlag } from "../../src/middleware/requireFlag.js"
+import { requireRole } from "../../src/middleware/requireRole.js"
 import { validate } from "../../src/middleware/validate.js"
 import { HttpError } from "../../src/utils/HttpError.js"
 
@@ -101,5 +102,24 @@ describe("notFound", () => {
       code: "NOT_FOUND",
       message: "Маршрут GET /api/nope не найден"
     })
+  })
+})
+
+describe("requireRole", () => {
+  it("пропускает нужную роль, остальным — 403, без пользователя — 401", () => {
+    const adminOnly = requireRole("ADMIN")
+    const allowed = vi.fn()
+    adminOnly({ user: { id: 1, role: "ADMIN" } }, {}, allowed)
+    expect(allowed).toHaveBeenCalledWith(undefined)
+    const denied = vi.fn()
+    adminOnly({ user: { id: 2, role: "USER" } }, {}, denied)
+    expect(denied.mock.calls[0][0]).toMatchObject({ status: 403, code: "FORBIDDEN" })
+    const anonymous = vi.fn()
+    adminOnly({}, {}, anonymous)
+    expect(anonymous.mock.calls[0][0]).toMatchObject({ status: 401, code: "UNAUTHORIZED" })
+  })
+
+  it("падает при создании с неизвестной ролью", () => {
+    expect(() => requireRole("ROOT")).toThrow("Неизвестная роль")
   })
 })
