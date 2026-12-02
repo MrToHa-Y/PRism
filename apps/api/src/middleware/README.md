@@ -87,6 +87,16 @@ router.post("/webhooks/github", requireFlag("GITHUB_APP"), controller.receive)
 
 Обработчик ошибок в Express отличается от обычного middleware четырьмя аргументами `(error, req, res, next)`. Благодаря Express 5 асинхронные ошибки (`await` внутри контроллера) доходят сюда сами, без обёрток `asyncHandler`.
 
+## originCheck.js
+
+Защита от CSRF для `POST /auth/refresh` и `POST /auth/logout`. Эти эндпоинты работают по cookie, без access-токена, а cookie браузер прикладывает сам. `SameSite=Strict` уже не отправит её с чужого сайта, но это настройка браузера; проверка `Origin` — вторая линия на стороне сервера.
+
+- Берётся заголовок `Origin`, а если его нет или он равен `null` (так браузер помечает запросы из песочниц и с `file://`), — `Referer`.
+- Из значения выделяется origin (`схема://хост:порт`) и сравнивается со списком `CORS_ORIGIN` (через запятую). Путь и слеш в конце не важны.
+- Нет заголовка или чужой сайт — 403 `BAD_ORIGIN`.
+
+Остальные эндпоинты сессий (`logout-all`, `sessions`) защищены access-токеном в заголовке `Authorization`: чужой сайт не может его подставить, поэтому проверка Origin им не нужна.
+
 ## requireAuth.js
 
 Ждёт заголовок `Authorization: Bearer <jwt>`. Нет заголовка или он другого вида — 401 `UNAUTHORIZED`. Иначе вызывает `verifyAccessToken` из `auth.service.js` и кладёт результат в `req.user = { id, role }`. В базу не обращается: токен подписан сервером, и подписи достаточно, чтобы доверять `sub` и `role`.

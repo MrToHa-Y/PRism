@@ -3,6 +3,7 @@ import {
   changePasswordBody,
   configResponse,
   errorResponse,
+  familyIdParam,
   healthResponse,
   idParam,
   loginBody,
@@ -11,6 +12,7 @@ import {
   publicUser,
   readyResponse,
   registerBody,
+  sessionItem,
   tokenResponse,
   updateProfileBody,
   updateRoleBody,
@@ -72,7 +74,7 @@ function registerAuthPaths(registry) {
     tags: ["Авторизация"],
     summary: "Вход",
     description:
-      "Проверяет email и пароль и выдаёт access JWT. Неверный пароль и несуществующий email дают одинаковый ответ. Лимит: 10 попыток за 15 минут на пару IP + email.",
+      "Проверяет email и пароль и выдаёт access JWT (15 минут). При AUTH_REFRESH=true дополнительно ставит httpOnly-cookie prism_rt с refresh-токеном новой сессии (30 дней, Path=/api/auth, SameSite=Strict); при AUTH_REFRESH=false cookie нет, а access живёт 1 час. Неверный пароль и несуществующий email дают одинаковый ответ. Лимит: 10 попыток за 15 минут на пару IP + email.",
     request: body(loginBody),
     responses: {
       200: json("Токен и пользователь", tokenResponse),
@@ -92,7 +94,7 @@ function registerAuthPaths(registry) {
     path: "/api/auth/password",
     tags: ["Авторизация"],
     summary: "Смена пароля",
-    description: "Требует текущий пароль. Новый пароль должен отличаться от текущего.",
+    description: "Требует текущий пароль. Новый пароль должен отличаться от текущего. После смены отзываются все сессии, кроме текущей (её определяет cookie prism_rt), в аудит пишется auth.password_change.",
     security: bearer,
     request: body(changePasswordBody),
     responses: {
@@ -100,6 +102,85 @@ function registerAuthPaths(registry) {
       ...errors({
         400: "Некорректные данные или неверный текущий пароль (INVALID_CREDENTIALS)",
         401: null
+      })
+    }
+  })
+
+  const cookie = [{ refreshCookie: [] }]
+  const sessionsTag = { tags: ["Авторизация"] }
+  const flagOff = "Сессии выключены (FEATURE_DISABLED, AUTH_REFRESH=false)"
+  const badOrigin = "Заголовок Origin или Referer не совпадает с CORS_ORIGIN (BAD_ORIGIN)"
+  registry.registerPath({
+    ...sessionsTag,
+    method: "post",
+    path: "/api/auth/refresh",
+    summary: "Обновить access по refresh-cookie",
+    description:
+      "Принимает cookie prism_rt, помечает её использованной и выдаёт новый access и новую cookie той же сессии (ротация). Повтор уже использованной cookie считается кражей: отзывается вся сессия, пишется аудит auth.token_reuse, ответ 401 TOKEN_REUSE. Исключение — окно 10 секунд для второй вкладки: если преемник ещё не использован, ответ 401 TOKEN_INVALID без отзыва и без очистки cookie. Access-токен не нужен, но обязателен Origin сайта (защита от CSRF).",
+    security: cookie,
+    responses: {
+      200: json("Новый access и Set-Cookie нового refresh", tokenResponse),
+      ...errors({
+        401: "Нет cookie, она неизвестна или истекла (TOKEN_INVALID), либо повторное использование (TOKEN_REUSE)",
+        403: badOrigin,
+        404: flagOff
+      })
+    }
+  })
+  registry.registerPath({
+    ...sessionsTag,
+    method: "post",
+    path: "/api/auth/logout",
+    summary: "Выйти на этом устройстве",
+    description:
+      "Отзывает сессию, к которой относится cookie prism_rt, и очищает cookie. Без cookie тоже отвечает 204. Нужен Origin сайта.",
+    security: cookie,
+    responses: {
+      204: { description: "Сессия завершена, cookie очищена" },
+      ...errors({ 403: badOrigin, 404: flagOff })
+    }
+  })
+  registry.registerPath({
+    ...sessionsTag,
+    method: "post",
+    path: "/api/auth/logout-all",
+    summary: "Выйти на всех устройствах",
+    description:
+      "Отзывает все сессии пользователя и очищает cookie, аудит auth.logout_all. Уже выданные access-токены доживают свои 15 минут: requireAuth не ходит в базу.",
+    security: bearer,
+    responses: {
+      204: { description: "Все сессии завершены" },
+      ...errors({ 401: null, 404: flagOff })
+    }
+  })
+  registry.registerPath({
+    ...sessionsTag,
+    method: "get",
+    path: "/api/auth/sessions",
+    summary: "Активные сессии",
+    description:
+      "По одной строке на устройство (семью refresh-токенов): браузер, IP с замаскированным последним октетом, когда вошли, когда последний раз обновлялись, current — эта ли сессия сейчас (по cookie).",
+    security: bearer,
+    responses: {
+      200: json("Список сессий", sessionItem.array()),
+      ...errors({ 401: null, 404: flagOff })
+    }
+  })
+  registry.registerPath({
+    ...sessionsTag,
+    method: "delete",
+    path: "/api/auth/sessions/{familyId}",
+    summary: "Завершить сессию",
+    description: "Отзывает одну сессию по familyId из списка. Чужая сессия — 403.",
+    security: bearer,
+    request: { params: familyIdParam },
+    responses: {
+      204: { description: "Сессия завершена" },
+      ...errors({
+        400: null,
+        401: null,
+        403: "Сессия другого пользователя (FORBIDDEN)",
+        404: "Сессия не найдена (NOT_FOUND) или сессии выключены (FEATURE_DISABLED)"
       })
     }
   })

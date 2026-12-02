@@ -302,8 +302,9 @@ erDiagram
 ## Аутентификация
 
 1. Регистрация: `POST /api/auth/register` с `{ email, name, password }`. Роль всегда USER, поле `role` в теле даёт 400.
-2. Вход: `POST /api/auth/login` с `{ email, password }` возвращает `accessToken` (JWT, 15 минут при включённом refresh, иначе 1 час).
+2. Вход: `POST /api/auth/login` с `{ email, password }` возвращает `accessToken` (JWT, 15 минут при включённом refresh, иначе 1 час) и ставит httpOnly-cookie `prism_rt` с refresh-токеном на 30 дней.
 3. Каждый защищённый запрос передаёт заголовок `Authorization: Bearer <accessToken>`.
+4. Когда access истёк (401 `TOKEN_EXPIRED`), клиент вызывает `POST /api/auth/refresh`: cookie уходит автоматически, в ответ приходят новый access и новая cookie (ротация).
 
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login \
@@ -315,7 +316,9 @@ curl http://localhost:3000/api/auth/me -H "Authorization: Bearer $TOKEN"
 
 В Swagger UI нажмите **Authorize** и вставьте токен.
 
-Роль записана в токене: смена роли действует со следующего входа. Refresh-токен в httpOnly-cookie `prism_rt` с ротацией и списком сессий появится в фазе 9.
+Роль записана в access-токене: смена роли действует со следующего access (не позже чем через 15 минут).
+
+**Сессии.** Каждый вход — отдельная сессия (устройство). Refresh-токен одноразовый: каждый обмен выдаёт новый, а в базе хранится только его SHA-256. Если старый токен предъявят повторно, это признак кражи: сессия отзывается целиком (401 `TOKEN_REUSE`), запись попадает в аудит. Для двух вкладок, обновившихся почти одновременно, есть окно 10 секунд без тревоги. `GET /api/auth/sessions` показывает устройства, `DELETE /api/auth/sessions/:familyId` завершает одно, `POST /api/auth/logout-all` — все; смена пароля завершает все сессии, кроме текущей. Cookie-эндпоинты проверяют заголовок `Origin` (403 `BAD_ORIGIN`). При `AUTH_REFRESH=false` cookie не ставится, access живёт 1 час, эндпоинты сессий отвечают 404. Подробно: [`apps/api/src/services/README.md`](apps/api/src/services/README.md#tokenservicejs--refresh-токены-и-сессии).
 
 **Демо-аккаунты** (создаёт сид):
 
@@ -369,9 +372,14 @@ curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TO
 | `GET /health`, `GET /ready`                    | Процесс жив; база и Redis отвечают   | guest            |
 | `GET /config`                                  | Фича-флаги, режим GitHub, версия     | guest            |
 | `POST /auth/register`                          | Регистрация                          | guest            |
-| `POST /auth/login`                             | Вход, access JWT                     | guest            |
+| `POST /auth/login`                             | Вход: access JWT и refresh-cookie    | guest            |
 | `POST /auth/demo-login`                        | Вход демо-мейнтейнером (`DEMO_MODE`) | guest            |
 | `GET /auth/me`                                 | Текущий пользователь                 | user             |
+| `POST /auth/refresh`                           | Новый access по cookie, ротация      | cookie           |
+| `POST /auth/logout`                            | Выйти на этом устройстве             | cookie           |
+| `POST /auth/logout-all`                        | Выйти на всех устройствах            | user             |
+| `GET /auth/sessions`                           | Активные сессии                      | user             |
+| `DELETE /auth/sessions/:familyId`              | Завершить свою сессию                | user             |
 | `PATCH /auth/password`                         | Смена пароля                         | user             |
 | `GET /users`                                   | Пользователи                         | admin            |
 | `PATCH /users/me`                              | Своё имя                             | user             |
@@ -401,7 +409,7 @@ curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TO
 | `GET /demo/analyses`, `GET /demo/analyses/:id` | Эталонные отчёты                     | guest            |
 | `GET /docs`, `GET /docs.json`                  | Swagger UI и OpenAPI                 | guest            |
 
-Четыре эндпоинта живого статуса работают только с очередью (`QUEUE_ENABLED=true` и непустой `REDIS_URL`), без неё отвечают 404 `FEATURE_DISABLED`. Остальные эндпоинты ТЗ (сессии, симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) добавляются в фазах 9–12.
+Четыре эндпоинта живого статуса работают только с очередью (`QUEUE_ENABLED=true` и непустой `REDIS_URL`), без неё отвечают 404 `FEATURE_DISABLED`. Остальные эндпоинты ТЗ (симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) добавляются в фазах 10–12.
 
 ## Как работает анализ
 

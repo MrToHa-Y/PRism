@@ -28,14 +28,21 @@
 
 ## auth.routes.js + auth.controller.js
 
-| Маршрут                    | Цепочка                                                           | Ответ                                                       |
-| -------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------- |
-| `POST /api/auth/register`  | `registerLimiter` → `validate(registerBody)` → `register`         | 201 publicUser                                              |
-| `POST /api/auth/login`     | `loginLimiter` → `validate(loginBody)` → `login`                  | 200 `{ accessToken, tokenType: "Bearer", expiresIn, user }` |
-| `GET /api/auth/me`         | `requireAuth` → `me`                                              | 200 publicUser                                              |
-| `PATCH /api/auth/password` | `requireAuth` → `validate(changePasswordBody)` → `changePassword` | 204                                                         |
+| Маршрут                               | Цепочка                                                            | Ответ                                                       |
+| ------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `POST /api/auth/register`             | `registerLimiter` → `validate(registerBody)` → `register`          | 201 publicUser                                              |
+| `POST /api/auth/login`                | `loginLimiter` → `validate(loginBody)` → `login`                   | 200 `{ accessToken, tokenType: "Bearer", expiresIn, user }` |
+| `GET /api/auth/me`                    | `requireAuth` → `me`                                               | 200 publicUser                                              |
+| `PATCH /api/auth/password`            | `requireAuth` → `validate(changePasswordBody)` → `changePassword`  | 204                                                         |
+| `POST /api/auth/refresh`              | флаг → `originCheck` → `refresh`                                   | 200 как у входа + новая cookie                              |
+| `POST /api/auth/logout`               | флаг → `originCheck` → `logout`                                    | 204, cookie очищена                                         |
+| `POST /api/auth/logout-all`           | флаг → `requireAuth` → `logoutAll`                                 | 204, cookie очищена                                         |
+| `GET /api/auth/sessions`              | флаг → `requireAuth` → `listSessions`                              | 200 `SessionItem[]`                                         |
+| `DELETE /api/auth/sessions/:familyId` | флаг → `requireAuth` → `validate(familyIdParam)` → `revokeSession` | 204                                                         |
 
-Лимитер стоит **до** валидации, чтобы даже кривые запросы считались попытками. Демо-вход описан ниже, в разделе демо; refresh, выход и сессии появятся в фазе 9.
+Лимитер стоит **до** валидации, чтобы даже кривые запросы считались попытками. Демо-вход описан ниже, в разделе демо.
+
+Пять маршрутов сессий закрыты `requireFlag("AUTH_REFRESH")`: при `AUTH_REFRESH=false` они отвечают 404 `FEATURE_DISABLED`, вход не ставит cookie, а access живёт 1 час. Контроллер читает cookie `prism_rt` (её разбирает `cookie-parser`), передаёт сервисам браузер и IP (`req.ip` учитывает `TRUST_PROXY`) и ставит или очищает cookie. При ошибке refresh cookie очищается, только если сервис пометил ошибку флагом `clearCookie` (см. `token.service.js`).
 
 ## users.routes.js + users.controller.js
 

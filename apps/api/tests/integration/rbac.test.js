@@ -8,6 +8,9 @@ import { createAdmin, createAnalysis, createRepository, createUser } from "../he
 const PROTECTED = [
   ["get", "/api/auth/me"],
   ["patch", "/api/auth/password"],
+  ["post", "/api/auth/logout-all"],
+  ["get", "/api/auth/sessions"],
+  ["delete", "/api/auth/sessions/some-family"],
   ["get", "/api/users"],
   ["patch", "/api/users/me"],
   ["patch", "/api/users/1/role"],

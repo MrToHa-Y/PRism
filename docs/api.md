@@ -1,6 +1,6 @@
 # Справочник REST API PRism
 
-Документ описывает эндпоинты контрольной точки M1 (фаза 7) и живого статуса (фаза 8). Эндпоинты следующих фаз (refresh-сессии, симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) дописываются в фазе 17.
+Документ описывает эндпоинты контрольной точки M1 (фаза 7), живого статуса (фаза 8) и сессий (фаза 9). Эндпоинты следующих фаз (симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) дописываются в фазе 17.
 
 Интерактивная версия с теми же схемами — Swagger UI: `http://localhost:3000/api/docs`, JSON — `http://localhost:3000/api/docs.json`. Примеры ответов ниже сняты с настоящего API в режиме фикстур.
 
@@ -127,7 +127,7 @@ curl -X POST http://localhost:3000/api/auth/register \
 
 ### POST /auth/login
 
-Вход по email и паролю. Неверный пароль и несуществующий email дают одинаковый ответ за одинаковое время.
+Вход по email и паролю. Неверный пароль и несуществующий email дают одинаковый ответ за одинаковое время. При `AUTH_REFRESH=true` (по умолчанию) ответ дополнительно ставит cookie `prism_rt` с refresh-токеном новой сессии на 30 дней; при `AUTH_REFRESH=false` cookie нет, а `expiresIn` равен 3600.
 
 - **Доступ:** guest. **Лимит:** 10 попыток за 15 минут на пару IP + email.
 - **Тело:** `{ "email": "maintainer@prism.local", "password": "Demo12345!" }`
@@ -171,13 +171,64 @@ curl -X POST http://localhost:3000/api/auth/login \
 - **Ответ 200:** публичный пользователь (как `user` в ответе входа).
 - **Ошибки:** 401 `UNAUTHORIZED`, 401 `TOKEN_EXPIRED`.
 
+### POST /auth/refresh
+
+Обменять refresh-cookie на новый access и новую cookie той же сессии. Старая cookie после этого недействительна.
+
+- **Доступ:** cookie `prism_rt` (без `Authorization`). **Флаг:** `AUTH_REFRESH`. **Заголовок:** `Origin` сайта из `CORS_ORIGIN` (или `Referer`).
+
+```bash
+curl -X POST http://localhost:3000/api/auth/refresh \
+  -H "Origin: http://localhost:5173" -b cookies.txt -c cookies.txt
+```
+
+- **Ответ 200:** как у `POST /auth/login`, плюс `Set-Cookie: prism_rt=…; Path=/api/auth; HttpOnly; SameSite=Strict`.
+- **Ошибки:**
+  - 401 `TOKEN_INVALID` — cookie нет, она неизвестна или истекла; cookie очищается. Тот же код без очистки — вторая вкладка в окне 10 секунд.
+  - 401 `TOKEN_REUSE` — повтор уже использованной cookie: вся сессия отозвана, аудит `auth.token_reuse`.
+  - 403 `BAD_ORIGIN`, 404 `FEATURE_DISABLED`.
+
+### POST /auth/logout
+
+Завершить сессию этого устройства и очистить cookie. Без cookie тоже 204.
+
+- **Доступ:** cookie. **Флаг:** `AUTH_REFRESH`. **Заголовок:** `Origin`. **Ответ 204.** **Ошибки:** 403 `BAD_ORIGIN`, 404.
+
+### POST /auth/logout-all
+
+Завершить все сессии пользователя, очистить cookie, аудит `auth.logout_all`. Уже выданные access доживают свои 15 минут.
+
+- **Доступ:** user. **Флаг:** `AUTH_REFRESH`. **Ответ 204.** **Ошибки:** 401, 404.
+
+### GET /auth/sessions
+
+Активные устройства пользователя. Если запрос несёт cookie, текущая сессия помечена `current: true`.
+
+- **Доступ:** user. **Флаг:** `AUTH_REFRESH`.
+- **Ответ 200:**
+
+```json
+[
+  { "familyId": "dee48164-b1c2-406d-9833-d6036e93ed7a", "userAgent": "Mozilla/5.0 (Windows NT 10.0) Firefox/133.0", "ip": "192.168.1.x", "createdAt": "2026-12-02T20:37:13.069Z", "lastUsedAt": "2026-12-02T20:52:14.092Z", "current": true },
+  { "familyId": "c4194237-162f-49c1-af52-88bb3a0e9a3d", "userAgent": "Phone", "ip": "10.0.0.x", "createdAt": "2026-12-01T08:10:03.799Z", "lastUsedAt": "2026-12-02T19:01:44.310Z", "current": false }
+]
+```
+
+- **Ошибки:** 401, 404.
+
+### DELETE /auth/sessions/:familyId
+
+Завершить одну сессию из списка. Если это текущая сессия, cookie очищается.
+
+- **Доступ:** user, только свои. **Флаг:** `AUTH_REFRESH`. **Ответ 204.** **Ошибки:** 401, 403 `FORBIDDEN` (чужая), 404 `NOT_FOUND`.
+
 ### PATCH /auth/password
 
 Смена пароля.
 
 - **Доступ:** user.
 - **Тело:** `{ "currentPassword": "Demo12345!", "newPassword": "NewSecret123" }` — новый пароль по правилам регистрации и не равен текущему.
-- **Ответ 204** без тела.
+- **Ответ 204** без тела. Все сессии, кроме текущей (по cookie), завершаются; аудит `auth.password_change`.
 - **Ошибки:** 400 `VALIDATION_ERROR`, 400 `INVALID_CREDENTIALS` (неверный текущий), 401.
 
 ---

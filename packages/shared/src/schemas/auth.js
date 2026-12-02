@@ -57,3 +57,14 @@ export const sessionItem = z
   .openapi("SessionItem")
 
 export const meResponse = publicUser.openapi("MeResponse")
+
+export const familyIdParam = z
+  .object({
+    familyId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .openapi({ example: "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" })
+  })
+  .strict()

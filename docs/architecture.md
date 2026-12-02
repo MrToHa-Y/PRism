@@ -82,6 +82,28 @@ sequenceDiagram
 
 Воркер не знает о браузерах: события идут через Redis к API, у которого открыты SSE-соединения. Поэтому воркеров может быть несколько. Матрица деградации и повторы описаны в [`apps/api/src/queue/README.md`](../apps/api/src/queue/README.md), билеты и формат событий — в [`apps/api/src/realtime/README.md`](../apps/api/src/realtime/README.md).
 
+## Refresh-ротация (фаза 9)
+
+```mermaid
+sequenceDiagram
+  participant B as Браузер
+  participant A as API
+  participant D as PostgreSQL
+  B->>A: POST /api/auth/login
+  A->>D: RefreshToken { sha256(t1), familyId F }
+  A-->>B: access (15 мин) + Set-Cookie prism_rt=t1
+  Note over B: access истёк → 401 TOKEN_EXPIRED
+  B->>A: POST /api/auth/refresh (cookie t1, Origin)
+  A->>D: t1.usedAt = now, создать t2 в семье F
+  A-->>B: новый access + Set-Cookie prism_rt=t2
+  Note over B,A: злоумышленник предъявляет украденный t1
+  B->>A: POST /api/auth/refresh (cookie t1)
+  A->>D: отозвать всю семью F, аудит auth.token_reuse
+  A-->>B: 401 TOKEN_REUSE, cookie очищена
+```
+
+В базе хранится только хеш токена. Семья — это одно устройство: вход создаёт новую семью, refresh продолжает её. Повтор использованного токена означает, что токен есть у двух сторон, поэтому семья отзывается целиком. Окно 10 секунд не даёт принять за кражу две вкладки, обновившиеся одновременно. Подробно — [`apps/api/src/services/README.md`](../apps/api/src/services/README.md#tokenservicejs--refresh-токены-и-сессии).
+
 ## Слои API
 
 Запрос проходит слои строго сверху вниз, и каждый слой знает только о нижнем:

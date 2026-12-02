@@ -384,3 +384,44 @@
 - Для `npm run dev` с очередью в `apps/api/.env` нужны `QUEUE_ENABLED=true` и `REDIS_URL=redis://localhost:6379`.
 
 **Дальше:** Фаза 9 — refresh-токены и сессии.
+
+
+## Фаза 9. Refresh-токены и сессии — 2026-12-03
+
+**Сделано**
+
+- `token.service.js`: выпуск refresh-токена (32 байта base64url, в базе только `sha256`, новая семья на каждый вход), ротация с атомарной пометкой `usedAt`, обнаружение повтора (отзыв семьи, аудит `auth.token_reuse`, предупреждение в лог), окно благодати 10 с для второй вкладки, `revokeFamily`, `revokeAllForUser`, `listSessions` (начало сессии, последний refresh, маска IP, `current`), `revokeSession` (403 и 404), `purgeExpired`.
+- `middleware/originCheck.js`: `Origin` или `Referer` должен совпадать с `CORS_ORIGIN`, иначе 403 `BAD_ORIGIN`; `Origin: null` не принимается.
+- `auth.service.js`: вход и демо-вход начинают сессию при `AUTH_REFRESH`; смена пароля в одной транзакции отзывает все сессии, кроме текущей, и пишет аудит `auth.password_change`; `logoutAll` с аудитом `auth.logout_all`; `refreshSession`.
+- Эндпоинты 5–9 (`refresh`, `logout`, `logout-all`, `sessions`, `sessions/:familyId`) за `requireFlag("AUTH_REFRESH")`; контроллер ставит и очищает cookie `prism_rt` (`utils/cookies.js` и `cookie-parser` уже были с фазы 4).
+- Ретеншн использует `purgeExpired`: правило «7 дней» живёт в одном месте.
+- Shared: `familyIdParam`. OpenAPI: 5 новых путей (security `refreshCookie` для cookie-эндпоинтов), обновлены описания входа и смены пароля; всего 44 операции.
+- Тесты: `token.service.test.js` (15), `sessions.test.js` (19), матрица `rbac.test.js` дополнена тремя защищёнными маршрутами.
+- Документация: README services (раздел `token.service.js`), middleware (`originCheck`), utils, routes, tests, корневой README (аутентификация и таблица эндпоинтов), `docs/api.md`, `docs/architecture.md` (диаграмма refresh-ротации).
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| Сценарии 3.4.3–3.4.4 покрыты тестами | Ротация, повтор → TOKEN_REUSE и отзыв семьи, окно благодати, истёкший и неизвестный токен, BAD_ORIGIN, logout, logout-all, список сессий, чужая сессия → 403, смена пароля — всё в `token.service.test.js` и `sessions.test.js` |
+| `npm test -w @prism/api` | 30 файлов, 445 тестов — зелёные; `@prism/shared` — 64 |
+| Покрытие analyzer, services, middleware ≥ 80% | 97,9% строк, 94,1% ветвей, 98,2% функций |
+| `AUTH_REFRESH=false` | Тест и ручная проверка: cookie нет, `expiresIn` 3600, пять эндпоинтов → 404 `FEATURE_DISABLED` |
+| Ручной сценарий (отдельные экземпляры на портах 3999 и 3998) | Вход: `Set-Cookie: prism_rt=…; Path=/api/auth; Expires=+30 дней; HttpOnly; SameSite=Strict`, `expiresIn` 900 → refresh 200 и новая cookie → без Origin 403 → список из двух сессий с `current` → старая cookie через 11 с: 401 TOKEN_REUSE, новая cookie той же семьи тоже 401, другое устройство живо → logout 204 и последующий refresh 401 |
+| `npm run lint`, `prettier --check .` | 0 ошибок |
+
+**Решения и отступления от ТЗ**
+
+- В окне благодати cookie не очищается: иначе ответ второй вкладки стёр бы свежую cookie, которую только что поставила первая, и пользователь вылетел бы. Сервис помечает ошибку флагом `clearCookie`, контроллер решает по нему.
+- Одновременные refresh одним токеном: `updateMany` с условием `usedAt: null` пропускает только один запрос, второй попадает в окно благодати, а не в ложную тревогу о краже.
+- Отозванный токен (после выхода или отзыва сессии) при повторе даёт `TOKEN_REUSE`, как в схеме ТЗ.
+- `familyId` проверяется как строка до 64 символов, а не как UUID: неизвестное значение даёт 404, а не 400.
+- При ротации в новый токен записываются браузер и IP текущего запроса, поэтому в списке сессий видно последнее место использования.
+- ADR 0006 о компромиссе «роль из токена» будет написан вместе с остальными ADR в фазе документации.
+
+**Замечания**
+
+- Пользователь `phase9-…@prism.local` из ручной проверки удалён (токены удалены каскадом), мои экземпляры на портах 3998 и 3999 остановлены.
+- Фронтенду (фаза 13) понадобятся `credentials: "include"` и общий промис refresh, как описано в 2.19.
+
+**Дальше:** Фаза 10 — GitHub App, вебхуки, Check Run.
