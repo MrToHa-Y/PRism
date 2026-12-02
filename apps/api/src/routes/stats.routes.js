@@ -10,4 +10,5 @@ export const statsRoutes = Router()
 statsRoutes.use("/stats", requireAuth)
 
 statsRoutes.get("/stats/overview", validate({ query: statsQuery }), stats.overview)
+statsRoutes.get("/stats/trends", validate({ query: statsQuery }), stats.trends)
 statsRoutes.get("/stats/rules", requireRole("ADMIN"), stats.rulesPrecision)

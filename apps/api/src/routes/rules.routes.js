@@ -1,4 +1,4 @@
-import { idParam, updateRuleBody } from "@prism/shared"
+import { idParam, simulateBody, updateRuleBody } from "@prism/shared"
 import { Router } from "express"
 import * as rules from "../controllers/rules.controller.js"
 import { requireAuth } from "../middleware/requireAuth.js"
@@ -8,6 +8,13 @@ import { validate } from "../middleware/validate.js"
 export const rulesRoutes = Router()
 
 rulesRoutes.get("/rules", rules.list)
+rulesRoutes.post(
+  "/rules/simulate",
+  requireAuth,
+  requireRole("ADMIN"),
+  validate({ body: simulateBody }),
+  rules.simulate
+)
 rulesRoutes.get("/rules/:id", validate({ params: idParam }), rules.getById)
 rulesRoutes.patch(
   "/rules/:id",

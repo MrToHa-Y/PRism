@@ -59,19 +59,21 @@ export async function updateRule(user, id, body, { requestId } = {}) {
   }
   const updated = await prisma.$transaction(async (tx) => {
     const result = await tx.rule.update({ where: { id }, data })
-    const pick = (source) => Object.fromEntries(Object.keys(data).map((key) => [key, source[key]]))
-    await audit.record(
-      {
-        actorId: user.id,
-        action: "rule.update",
-        entity: "Rule",
-        entityId: id,
-        before: pick(rule),
-        after: pick(result),
-        requestId
-      },
-      tx
-    )
+    const diff = audit.changedFields(rule, result, Object.keys(data))
+    if (diff.changed) {
+      await audit.record(
+        {
+          actorId: user.id,
+          action: "rule.update",
+          entity: "Rule",
+          entityId: id,
+          before: diff.before,
+          after: diff.after,
+          requestId
+        },
+        tx
+      )
+    }
     return result
   })
   clearRulesCache()

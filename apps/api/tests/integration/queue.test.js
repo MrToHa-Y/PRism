@@ -23,6 +23,7 @@ import {
   tryConsume,
   usageKey
 } from "../../src/integrations/llm/budget.js"
+import { resetMetrics } from "../../src/metrics/prometheus.js"
 import { createLlmProcessor } from "../../src/queue/jobs/llm-opinion.job.js"
 import { startQueueEvents, stopQueueEvents } from "../../src/queue/events.js"
 import {
@@ -50,7 +51,7 @@ import {
 import { badGateway, HttpError, notFound } from "../../src/utils/HttpError.js"
 import { api } from "../helpers/api.js"
 import { authHeader, loginAs } from "../helpers/auth.js"
-import { createAnalysis, createRepository, createUser } from "../helpers/factories.js"
+import { createAdmin, createAnalysis, createRepository, createUser } from "../helpers/factories.js"
 import { sendWebhook, WEBHOOK_SECRET, webhookFixture } from "../helpers/webhooks.js"
 
 const TEST_REDIS_URL = process.env.REDIS_URL_TEST ?? "redis://localhost:6379/15"
@@ -177,6 +178,46 @@ describe.skipIf(!available)("очередь BullMQ на настоящем Redis
     expect(stages).toEqual(expect.arrayContaining(["FETCHING", "ANALYZING", "SAVING", "DONE"]))
     expect(events.find((event) => event.type === "done").data.score).toBe(report.body.score)
     expect(events.at(-1).final).toBe(true)
+  })
+
+  it("метрики и состояние системы с очередью: API считает анализы по событиям, воркер — нет", async () => {
+    resetMetrics()
+    flags.llm = true
+    const admin = await createAdmin()
+    const adminAuth = authHeader((await loginAs(app, admin)).accessToken)
+    const res = await api().post("/api/analyses").set(adminAuth).send({ prUrl: PR_URL }).expect(201)
+
+    const waiting = await api().get("/api/system/status").set(adminAuth).expect(200)
+    expect(waiting.body.redis).toBe("ok")
+    expect(waiting.body.queues.analysis).toMatchObject({ waiting: 1, active: 0 })
+    expect(Object.keys(waiting.body.queues).sort()).toEqual(["analysis", "llm", "maintenance"])
+    const gauge = await api().get("/metrics").expect(200)
+    expect(gauge.text).toContain('prism_queue_jobs{queue="analysis",state="waiting"} 1')
+
+    startWorker()
+    startLlmWorker()
+    await waitForAnalysis(res.body.id)
+    await expect
+      .poll(
+        async () => (await prisma.analysis.findUnique({ where: { id: res.body.id } })).llmStatus,
+        {
+          timeout: 15000,
+          interval: 50
+        }
+      )
+      .toBe("DONE")
+    const metricLines = async () =>
+      (await api().get("/metrics")).text.split("\n").filter((line) => line.startsWith("prism_"))
+    await expect
+      .poll(metricLines, { timeout: 5000, interval: 50 })
+      .toContain('prism_llm_requests_total{status="cached"} 1')
+    const text = (await api().get("/metrics")).text
+    expect(text).toContain('prism_analyses_total{verdict="REVIEW",trigger="MANUAL"} 1')
+    expect(text).toContain('prism_analysis_duration_seconds_count{trigger="MANUAL"} 1')
+
+    const done = await api().get("/api/system/status").set(adminAuth).expect(200)
+    expect(done.body.queues.analysis.waiting).toBe(0)
+    expect(done.body.failedLastHour).toBe(0)
   })
 
   it("LLM отдельной задачей: DONE со скором правил сразу, затем задача llm даёт +8 и событие llm", async () => {

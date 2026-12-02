@@ -1,6 +1,7 @@
 import { HttpError, badGateway, notFound } from "../../utils/HttpError.js"
 import { cached, TTL } from "./cache.js"
 import { recordRateLimit } from "./rate-limit.js"
+import { recordGithubError } from "../../metrics/prometheus.js"
 
 export const MAX_FILES = 3000
 export const MAX_COMMITS = 250
@@ -41,6 +42,11 @@ export function translateGithubError(error, notFoundCode = "NOT_FOUND", notFound
   return badGateway()
 }
 
+function countedError(error) {
+  recordGithubError(error)
+  return error
+}
+
 async function call(request, { resource, notFoundCode, notFoundMessage } = {}) {
   try {
     const response = await request()
@@ -50,7 +56,7 @@ async function call(request, { resource, notFoundCode, notFoundMessage } = {}) {
     if (error?.response?.headers) {
       recordRateLimit(error.response.headers, resource)
     }
-    throw translateGithubError(error, notFoundCode, notFoundMessage)
+    throw countedError(translateGithubError(error, notFoundCode, notFoundMessage))
   }
 }
 
@@ -65,7 +71,9 @@ async function collect(octokit, method, params, max, errorOptions) {
       }
     }
   } catch (error) {
-    throw translateGithubError(error, errorOptions.notFoundCode, errorOptions.notFoundMessage)
+    throw countedError(
+      translateGithubError(error, errorOptions.notFoundCode, errorOptions.notFoundMessage)
+    )
   }
   return items.slice(0, max)
 }

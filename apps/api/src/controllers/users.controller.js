@@ -5,7 +5,11 @@ export async function list(req, res) {
 }
 
 export async function updateRole(req, res) {
-  res.json(await userService.updateRole(req.user, req.valid.params.id, req.valid.body.role))
+  res.json(
+    await userService.updateRole(req.user, req.valid.params.id, req.valid.body.role, {
+      requestId: req.id
+    })
+  )
 }
 
 export async function updateMe(req, res) {

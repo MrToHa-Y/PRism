@@ -121,7 +121,7 @@ export function registerStatsPaths(registry) {
     tags: ["Статистика"],
     summary: "Точность правил (admin)",
     description:
-      "precision = TP / (TP + FP) по решениям мейнтейнеров. enoughData — не меньше 10 решений, lowPrecision — точность ниже 0,6 при достаточных данных.",
+      "precision = TP / (TP + FP) по решениям мейнтейнеров. enoughData — не меньше 10 решений, lowPrecision — точность ниже 0,5 при достаточных данных.",
     security: bearer,
     responses: {
       200: json("Точность по правилам", precisionResponse),

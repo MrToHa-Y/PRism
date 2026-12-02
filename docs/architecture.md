@@ -21,7 +21,7 @@ flowchart LR
     direction TB
     mw["middleware<br/>requestId · helmet · CORS · лимиты<br/>requireAuth · requireRole · validate"]
     routes["routes → controllers"]
-    services["services<br/>analysis · repository · rule · trust<br/>stats · comment · audit · access"]
+    services["services<br/>analysis · repository · rule · trust · simulation<br/>stats · contributor · search · comment · audit · access"]
     runner["analysis-runner<br/>FETCHING → ANALYZING → SAVING → LLM → DONE"]
     analyzer["analyzer<br/>context · 20 правил · engine · scoring · traces"]
     mw --> routes --> services --> runner --> analyzer
@@ -34,7 +34,7 @@ flowchart LR
 
   shared["packages/shared<br/>Zod-схемы, веса, перечисления"]
   db[("PostgreSQL 17<br/>Prisma 6")]
-  redis[("Redis 7<br/>очередь, билеты SSE, лимиты")]
+  redis[("Redis 7<br/>очередь, билеты SSE, лимиты, кэш статистики")]
   worker["worker<br/>BullMQ"]
   github(("GitHub API"))
 
@@ -158,6 +158,56 @@ sequenceDiagram
 
 LLM — самая медленная и самая хрупкая часть анализа, поэтому она не задерживает отчёт: с очередью скор правил виден сразу, мнение приходит отдельной задачей. Ответ модели может только добавить баллы. Сбой, таймаут или мусорный ответ дают `llmStatus = FAILED`, исчерпанная квота — `LIMITED`; скор правил остаётся. Подробно — [`apps/api/src/integrations/llm/README.md`](../apps/api/src/integrations/llm/README.md).
 
+## Аналитика, аудит и наблюдаемость (фаза 12)
+
+```mermaid
+flowchart LR
+  subgraph write["События, меняющие цифры"]
+    done["анализ DONE"]
+    llmop["мнение LLM"]
+    decide["решение мейнтейнера"]
+    del["удаление анализа"]
+  end
+  ver[("Redis: stats:v")]
+  cache[("Redis: stats:overview|trends:…:v N<br/>TTL 60 с")]
+  stats["stats.service<br/>overview · trends"]
+  sql[("PostgreSQL<br/>generate_series по дням")]
+  done & llmop & decide & del -- "INCR" --> ver
+  stats -- "ключ с текущей версией" --> cache
+  cache -- "промах" --> stats --> sql
+```
+
+- **Кэш статистики с версией.** Ключ кэша содержит номер версии `stats:v`. Любое событие, которое меняет цифры, делает `INCR`: новые запросы идут по новым ключам, старые истекают сами через 60 секунд. Удалять ключи по шаблону не нужно. Без Redis статистика считается напрямую.
+- **Симулятор весов** пересчитывает до 2000 недавних анализов в памяти по сохранённым `strength` сигналов той же формулой, что и движок. GitHub и движок не вызываются, поэтому на 145 анализах ответ приходит примерно за 160 мс. «До» и «после» оба пересчитываются, чтобы показать эффект ровно одной правки.
+- **Аудит.** Все 16 действий пишутся в `AuditLog` в транзакции самого действия; хранятся только изменённые поля, правка без изменений записи не создаёт. Лента — `GET /audit` для админа.
+- **Профиль автора и поиск** работают только по анализам в области видимости пользователя: чужие анализы не раскрываются даже числом.
+
+### Метрики и статус
+
+```mermaid
+flowchart LR
+  prom(("Prometheus")) -- "GET /metrics" --> api
+  subgraph api["процесс API"]
+    http["httpMetrics<br/>все запросы"]
+    runner["runAnalysisPipeline<br/>(без очереди)"]
+    events["QueueEvents<br/>analysis · llm"]
+    gh["live GitHub-клиент"]
+    wh["webhook.service"]
+    reg["registry prom-client"]
+    http & runner & events & gh & wh --> reg
+  end
+  worker["воркер<br/>recordMetrics: false"] -- "события BullMQ" --> events
+  reg -- "collect(): getJobCounts" --> redis[("Redis")]
+```
+
+Метрики отдаёт только процесс API. Воркер анализирует, но не считает: его счётчики Prometheus не опрашивает, а учёт в двух процессах удвоил бы цифры. Поэтому API считает анализы из очереди по событиям BullMQ. `GET /system/status` собирает для админа состояние базы, Redis и очередей, упавшие задачи за час, последние вебхуки, остаток лимитов GitHub и расход LLM за день.
+
+### Ретеншн и демо-история
+
+Раз в сутки (03:00 UTC) задача ретеншна удаляет анализы старше `RETENTION_DAYS` без решения и не эталонные, а также старые refresh-токены, и пишет итог в аудит. Анализы с решением остаются: на них держится точность правил.
+
+Сид создаёт детерминированную историю за 60 дней (около 270 анализов, генератор `mulberry32(2026)`): дашборд, тренды, точность правил и симулятор на свежей базе показывают правдоподобные данные. Подробности — [`apps/api/prisma/README.md`](../apps/api/prisma/README.md).
+
 ## Слои API
 
 Запрос проходит слои строго сверху вниз, и каждый слой знает только о нижнем:
@@ -216,7 +266,7 @@ sequenceDiagram
 Восемь моделей Prisma, центральная — `Analysis` с сигналами `AnalysisSignal`. ER-диаграмма и объяснение связей — в [`er-diagram.md`](er-diagram.md).
 
 - Дифф в базе не хранится: в `metrics` только числа, в `evidence` — короткие цитаты.
-- Сохраняются и сила сигнала (`strength`, 0–1), и баллы (`points`): симулятор весов (фаза 11) пересчитает скор без обращения к GitHub.
+- Сохраняются и сила сигнала (`strength`, 0–1), и баллы (`points`): симулятор весов (фаза 12) пересчитывает скор без обращения к GitHub.
 - Каждое изменение настроек, решение и удаление пишется в `AuditLog` в той же транзакции.
 
 ## Безопасность

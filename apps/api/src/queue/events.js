@@ -9,6 +9,7 @@ import {
   updatedEvent
 } from "../realtime/analysis-events.js"
 import { publishAnalysisEvent, publishUserEvent } from "../realtime/hub.js"
+import { recordAnalysisFinished, recordLlmFinished } from "../metrics/prometheus.js"
 import { analysisAudience } from "../services/access.service.js"
 import { ANALYSIS_QUEUE, LLM_QUEUE, QUEUE_PREFIX, getQueues } from "./queues.js"
 
@@ -49,6 +50,7 @@ export async function handleFinished(analysisId) {
   for (const event of finishEvents(analysis)) {
     publishAnalysisEvent(analysis.id, event.type, event.data, { final: event.final })
   }
+  recordAnalysisFinished(analysis)
   await notifyInbox(analysis)
 }
 
@@ -59,6 +61,7 @@ export async function handleLlmFinished(analysisId) {
     return
   }
   publishAnalysisEvent(analysis.id, event.type, event.data, { final: event.final })
+  recordLlmFinished(analysis)
   await notifyInbox(analysis)
 }
 

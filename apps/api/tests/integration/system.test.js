@@ -1,14 +1,32 @@
+import { systemStatusResponse } from "@prism/shared"
 import request from "supertest"
 import { afterEach, describe, expect, it } from "vitest"
 import app from "../../src/app.js"
 import { flags } from "../../src/config/flags.js"
 import { prisma } from "../../src/config/prisma.js"
-import { APP_VERSION } from "../../src/config/version.js"
+import { APP_VERSION, ENGINE_VERSION } from "../../src/config/version.js"
+import {
+  recordRateLimit,
+  resetRateLimitSnapshot
+} from "../../src/integrations/github/rate-limit.js"
+import { tryConsume } from "../../src/integrations/llm/budget.js"
+import {
+  llmMetricStatus,
+  recordGithubError,
+  recordWebhook,
+  resetMetrics
+} from "../../src/metrics/prometheus.js"
+import { failedLastHour } from "../../src/services/system.service.js"
+import { logDelivery, resetWebhookMemory } from "../../src/services/webhook.service.js"
+import { authHeader, loginAs } from "../helpers/auth.js"
+import { createAdmin, createAnalysis, createRepository, createUser } from "../helpers/factories.js"
 
 const initialFlags = { ...flags }
 
 afterEach(() => {
   Object.assign(flags, initialFlags)
+  resetRateLimitSnapshot()
+  resetWebhookMemory()
 })
 
 describe("GET /api/health", () => {
@@ -131,5 +149,161 @@ describe("документация", () => {
     const res = await request(app).get("/api/docs/")
     expect(res.status).toBe(200)
     expect(res.text).toContain("swagger-ui")
+  })
+})
+
+describe("GET /api/system/status", () => {
+  async function adminAuth() {
+    const admin = await createAdmin()
+    return authHeader((await loginAs(app, admin)).accessToken)
+  }
+
+  it("без очереди: версии, флаги, БД, Redis disabled, упавшие анализы из базы, вебхуки, LLM", async () => {
+    const auth = await adminAuth()
+    const user = await createUser()
+    const repository = await createRepository(user)
+    await createAnalysis(user, repository, { status: "FAILED" })
+    await logDelivery({
+      deliveryId: "delivery-1",
+      event: "pull_request",
+      action: "opened",
+      repo: "openfield/tinyparse",
+      result: "queued",
+      status: 202
+    })
+    await tryConsume({ limit: 20 })
+
+    const res = await request(app).get("/api/system/status").set(auth).expect(200)
+    expect(systemStatusResponse.safeParse(res.body).error?.issues ?? []).toEqual([])
+    expect(res.body).toMatchObject({
+      version: APP_VERSION,
+      engineVersion: ENGINE_VERSION,
+      githubMode: "fixtures",
+      db: "ok",
+      redis: "disabled",
+      queues: {},
+      githubRateLimit: { core: null, search: null },
+      llmUsage: { provider: "cached", model: "cached-opinions", today: 1 }
+    })
+    expect(res.body.failedLastHour).toBe(1)
+    expect(res.body.flags.METRICS_ENABLED).toBe(true)
+    expect(res.body.webhooks[0]).toMatchObject({
+      deliveryId: "delivery-1",
+      event: "pull_request",
+      action: "opened",
+      repo: "openfield/tinyparse",
+      result: "queued",
+      status: 202,
+      at: expect.any(String)
+    })
+  })
+
+  it("последний известный лимит GitHub", async () => {
+    const auth = await adminAuth()
+    recordRateLimit(
+      {
+        "x-ratelimit-limit": "5000",
+        "x-ratelimit-remaining": "4812",
+        "x-ratelimit-reset": "1764670499"
+      },
+      "core"
+    )
+    const res = await request(app).get("/api/system/status").set(auth).expect(200)
+    expect(res.body.githubRateLimit.core).toEqual({
+      remaining: 4812,
+      limit: 5000,
+      resetAt: "2025-12-02T10:14:59.000Z"
+    })
+    expect(res.body.githubRateLimit.search).toBeNull()
+  })
+
+  it("failedLastHour без очереди считает только последний час", async () => {
+    const user = await createUser()
+    const repository = await createRepository(user)
+    const now = Date.now()
+    await createAnalysis(user, repository, { status: "FAILED" })
+    const old = await createAnalysis(user, repository, { status: "FAILED" })
+    const twoHoursAgo = new Date(now - 2 * 3600 * 1000)
+    await prisma.$executeRaw`UPDATE "Analysis" SET "updatedAt" = ${twoHoursAgo} WHERE id = ${old.id}`
+    await createAnalysis(user, repository, { status: "DONE" })
+    expect(await failedLastHour(now)).toBe(1)
+  })
+
+  it("user → 403, гость → 401", async () => {
+    const user = await createUser()
+    const auth = authHeader((await loginAs(app, user)).accessToken)
+    await request(app).get("/api/system/status").set(auth).expect(403)
+    await request(app).get("/api/system/status").expect(401)
+  })
+})
+
+describe("GET /metrics", () => {
+  it("отдаёт метрики из 3.15.4 в формате Prometheus", async () => {
+    resetMetrics()
+    await request(app).get("/api/health").expect(200)
+    await request(app).get("/api/rules/1").expect(200)
+    await request(app).get("/api/nope").expect(404)
+    const user = await createUser()
+    const auth = authHeader((await loginAs(app, user)).accessToken)
+    await request(app)
+      .post("/api/analyses")
+      .set(auth)
+      .send({ prUrl: "https://github.com/openfield/tinyparse/pull/427" })
+      .expect(201)
+    recordGithubError({ code: "GITHUB_RATE_LIMITED", status: 429 })
+    recordGithubError({ code: "PR_NOT_FOUND", status: 404 })
+    recordGithubError({ code: "GITHUB_UNAVAILABLE", status: 502 })
+    recordGithubError({ code: "SOMETHING_ELSE", status: 500 })
+    recordWebhook("invalid_signature")
+
+    const res = await request(app).get("/metrics").expect(200)
+    expect(res.headers["content-type"]).toContain("text/plain")
+    const text = res.text
+    for (const name of [
+      "http_request_duration_seconds",
+      "prism_analyses_total",
+      "prism_analysis_duration_seconds",
+      "prism_queue_jobs",
+      "prism_github_errors_total",
+      "prism_llm_requests_total",
+      "prism_webhooks_total",
+      "process_cpu_user_seconds_total",
+      "nodejs_eventloop_lag_seconds"
+    ]) {
+      expect(text, name).toContain(`# TYPE ${name}`)
+    }
+    expect(text).toContain(
+      'http_request_duration_seconds_count{method="GET",route="/api/health",status="200"} 1'
+    )
+    expect(text).toContain(
+      'http_request_duration_seconds_count{method="GET",route="/api/rules/:id",status="200"} 1'
+    )
+    expect(text).toContain(
+      'http_request_duration_seconds_count{method="GET",route="unmatched",status="404"} 1'
+    )
+    expect(text).not.toContain('route="/api/rules/1"')
+    expect(text).toContain('prism_analyses_total{verdict="SLOP",trigger="MANUAL"} 1')
+    expect(text).toContain('prism_analysis_duration_seconds_count{trigger="MANUAL"} 1')
+    expect(text).toContain('prism_llm_requests_total{status="cached"} 1')
+    expect(text).toContain('prism_github_errors_total{kind="rate_limited"} 1')
+    expect(text).toContain('prism_github_errors_total{kind="not_found"} 1')
+    expect(text).toContain('prism_github_errors_total{kind="unavailable"} 1')
+    expect(text).toContain('prism_webhooks_total{result="invalid_signature"} 1')
+  })
+
+  it("исходы LLM: done, cached, failed, limited; незавершённые не считаются", () => {
+    expect(llmMetricStatus({ llmStatus: "DONE", llmOpinion: { cached: false } })).toBe("done")
+    expect(llmMetricStatus({ llmStatus: "DONE", llmOpinion: { cached: true } })).toBe("cached")
+    expect(llmMetricStatus({ llmStatus: "FAILED" })).toBe("failed")
+    expect(llmMetricStatus({ llmStatus: "LIMITED" })).toBe("limited")
+    expect(llmMetricStatus({ llmStatus: "PENDING" })).toBeNull()
+    expect(llmMetricStatus({ llmStatus: "DISABLED" })).toBeNull()
+    expect(llmMetricStatus(null)).toBeNull()
+  })
+
+  it("METRICS_ENABLED=false → 404", async () => {
+    flags.metrics = false
+    const res = await request(app).get("/metrics").expect(404)
+    expect(res.body.error.code).toBe("NOT_FOUND")
   })
 })

@@ -2,6 +2,7 @@ import { prisma } from "../config/prisma.js"
 import { conflict, notFound } from "../utils/HttpError.js"
 import { buildMeta, toSkipTake } from "../utils/pagination.js"
 import { publicUserSelect } from "../utils/publicUser.js"
+import * as audit from "./audit.service.js"
 
 function usersWhere({ q, role }) {
   const where = {}
@@ -32,22 +33,37 @@ export async function listUsers({ page, limit, q, role }) {
   return { data, meta: buildMeta({ page, limit, total }) }
 }
 
-export async function updateRole(actor, userId, role) {
+export async function updateRole(actor, userId, role, { requestId } = {}) {
   if (actor.id === userId) {
     throw conflict("CANNOT_CHANGE_OWN_ROLE", "Нельзя изменить собственную роль")
   }
-  try {
-    return await prisma.user.update({
+  const before = await prisma.user.findUnique({ where: { id: userId }, select: publicUserSelect })
+  if (!before) {
+    throw notFound("NOT_FOUND", "Пользователь не найден")
+  }
+  if (before.role === role) {
+    return before
+  }
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.user.update({
       where: { id: userId },
       data: { role },
       select: publicUserSelect
     })
-  } catch (error) {
-    if (error.code === "P2025") {
-      throw notFound("NOT_FOUND", "Пользователь не найден")
-    }
-    throw error
-  }
+    await audit.record(
+      {
+        actorId: actor.id,
+        action: "user.role_change",
+        entity: "User",
+        entityId: userId,
+        before: { role: before.role },
+        after: { role: updated.role },
+        requestId
+      },
+      tx
+    )
+    return updated
+  })
 }
 
 export async function updateProfile(userId, { name }) {

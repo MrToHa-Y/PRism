@@ -46,6 +46,18 @@ export function getQueues() {
   return queues
 }
 
+export const QUEUE_STATES = ["waiting", "active", "delayed", "failed", "completed"]
+
+export async function getQueueCounts() {
+  const entries = await Promise.all(
+    Object.entries(getQueues()).map(async ([name, queue]) => [
+      name,
+      await queue.getJobCounts(...QUEUE_STATES)
+    ])
+  )
+  return Object.fromEntries(entries)
+}
+
 export function queueUnavailable() {
   return unavailable("QUEUE_UNAVAILABLE", "Очередь анализов недоступна, попробуйте позже")
 }

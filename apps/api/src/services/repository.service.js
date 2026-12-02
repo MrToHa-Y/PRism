@@ -57,16 +57,30 @@ export async function createRepository(user, { fullName }, options = {}) {
   const [owner, name] = fullName.split("/")
   const client = options.client ?? (await getGithubClient())
   const remote = await client.getRepo(owner, name)
-  const repository = await prisma.repository.create({
-    data: {
-      fullName: remote.full_name ?? fullName,
-      owner: remote.owner?.login ?? owner,
-      name: remote.name ?? name,
-      githubRepoId: remote.id ?? null,
-      defaultBranch: remote.default_branch ?? null,
-      addedById: user.id
-    },
-    include: countInclude
+  const repository = await prisma.$transaction(async (tx) => {
+    const created = await tx.repository.create({
+      data: {
+        fullName: remote.full_name ?? fullName,
+        owner: remote.owner?.login ?? owner,
+        name: remote.name ?? name,
+        githubRepoId: remote.id ?? null,
+        defaultBranch: remote.default_branch ?? null,
+        addedById: user.id
+      },
+      include: countInclude
+    })
+    await audit.record(
+      {
+        actorId: user.id,
+        action: "repository.create",
+        entity: "Repository",
+        entityId: created.id,
+        after: { fullName: created.fullName },
+        requestId: options.requestId
+      },
+      tx
+    )
+    return created
   })
   return withCount(repository)
 }
@@ -91,21 +105,23 @@ export async function updateRepository(user, id, body, { requestId } = {}) {
       { path: "reviewThreshold", message: `Сейчас REVIEW ${review}, SLOP ${slop}` }
     ])
   }
-  const pick = (source) => Object.fromEntries(SETTINGS.map((key) => [key, source[key]]))
   const updated = await prisma.$transaction(async (tx) => {
     const result = await tx.repository.update({ where: { id }, data: body, include: countInclude })
-    await audit.record(
-      {
-        actorId: user.id,
-        action: "repository.update",
-        entity: "Repository",
-        entityId: id,
-        before: pick(before),
-        after: pick(result),
-        requestId
-      },
-      tx
-    )
+    const diff = audit.changedFields(before, result, SETTINGS)
+    if (diff.changed) {
+      await audit.record(
+        {
+          actorId: user.id,
+          action: "repository.update",
+          entity: "Repository",
+          entityId: id,
+          before: diff.before,
+          after: diff.after,
+          requestId
+        },
+        tx
+      )
+    }
     return result
   })
   return withCount(updated)

@@ -24,6 +24,7 @@ import { APP_VERSION } from "../config/version.js"
 import { bearer, body, errors, json } from "./helpers.js"
 import { registerAnalysesPaths, registerStreamPaths } from "./paths/analyses.js"
 import { registerGithubPaths } from "./paths/github.js"
+import { registerInsightsPaths } from "./paths/insights.js"
 import {
   registerDemoPaths,
   registerRulesPaths,
@@ -41,7 +42,7 @@ const DESCRIPTION = [
 ].join("\n")
 
 const TAGS = [
-  { name: "Система", description: "Живость, готовность и публичная конфигурация" },
+  { name: "Система", description: "Живость, готовность, конфигурация, состояние и метрики" },
   { name: "Авторизация", description: "Регистрация, вход, текущий пользователь, пароль" },
   { name: "Пользователи", description: "Профиль и управление ролями" },
   { name: "Анализы", description: "Анализ PR, отчёт, решение мейнтейнера, история, комментарий" },
@@ -49,7 +50,8 @@ const TAGS = [
   { name: "Репозитории", description: "Подключённые репозитории и их пороги" },
   { name: "Правила", description: "Открытый каталог правил и настройка весов" },
   { name: "Доверие", description: "Списки VOUCHED и DENOUNCED (admin)" },
-  { name: "Статистика", description: "Сводка по анализам и точность правил" },
+  { name: "Статистика", description: "Сводка, тренды, точность правил, профиль автора, поиск" },
+  { name: "Аудит", description: "Журнал изменений и событий безопасности (admin)" },
   { name: "Демо", description: "Эталонные отчёты без входа" },
   { name: "GitHub App", description: "Установка приложения и приём вебхуков (GITHUB_APP=true)" }
 ]
@@ -291,6 +293,7 @@ export function buildOpenApiDocument() {
   registerRulesPaths(registry)
   registerTrustPaths(registry)
   registerStatsPaths(registry)
+  registerInsightsPaths(registry)
   registerDemoPaths(registry)
   registerGithubPaths(registry)
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({

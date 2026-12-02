@@ -16,6 +16,7 @@ import * as audit from "./audit.service.js"
 import { buildComment } from "./comment.service.js"
 import { initialLlmStatus } from "./llm.service.js"
 import { getEnabledRules } from "./rule.service.js"
+import { bumpStatsVersion } from "./stats.service.js"
 
 export const ANALYSIS_LIST_SELECT = {
   id: true,
@@ -311,6 +312,7 @@ export async function decide(user, id, { decision, notes }, { requestId } = {}) 
       tx
     )
   })
+  await bumpStatsVersion()
   return buildReport(id)
 }
 
@@ -330,6 +332,7 @@ export async function removeAnalysis(user, id, { requestId } = {}) {
     )
     await tx.analysis.delete({ where: { id } })
   })
+  await bumpStatsVersion()
 }
 
 export async function rerun(user, id, options = {}) {

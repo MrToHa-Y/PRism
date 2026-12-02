@@ -66,18 +66,21 @@ export async function updateTrust(user, id, body, { requestId } = {}) {
   const before = await findEntry(id)
   return prisma.$transaction(async (tx) => {
     const entry = await tx.trustEntry.update({ where: { id }, data: body, include })
-    await audit.record(
-      {
-        actorId: user.id,
-        action: "trust.update",
-        entity: "TrustEntry",
-        entityId: id,
-        before: snapshot(before),
-        after: snapshot(entry),
-        requestId
-      },
-      tx
-    )
+    const diff = audit.changedFields(snapshot(before), snapshot(entry), Object.keys(body))
+    if (diff.changed) {
+      await audit.record(
+        {
+          actorId: user.id,
+          action: "trust.update",
+          entity: "TrustEntry",
+          entityId: id,
+          before: diff.before,
+          after: diff.after,
+          requestId
+        },
+        tx
+      )
+    }
     return entry
   })
 }

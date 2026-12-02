@@ -2,6 +2,7 @@ import { logger } from "../config/logger.js"
 import { getRedis, isRedisReady } from "../config/redis.js"
 import { createFromWebhook } from "./analysis.service.js"
 import { detachInstallation, findForWebhook, upsertFromInstallation } from "./repository.service.js"
+import { recordWebhook } from "../metrics/prometheus.js"
 
 export const PULL_REQUEST_ACTIONS = new Set([
   "opened",
@@ -59,6 +60,7 @@ export async function releaseDelivery(deliveryId) {
 
 export async function logDelivery(entry, requestId) {
   const record = { ...entry, at: new Date().toISOString() }
+  recordWebhook(entry.result)
   logger.info({ ...record, requestId }, "Доставка вебхука GitHub")
   recentMemory.unshift(record)
   recentMemory.length = Math.min(recentMemory.length, RECENT_LIMIT)

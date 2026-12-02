@@ -4,7 +4,7 @@
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Node.js 24](https://img.shields.io/badge/node-24-339933) ![Status: M1](https://img.shields.io/badge/status-M1%20API-7c3aed)
 
-> Состояние проекта — контрольная точка **M1**: готовы REST API, движок из 20 правил, скоринг, CRUD, статистика и документация API. Анимация призмы, бейджи CI и покрытия, ссылка на живой сайт и скриншоты появятся вместе с веб-кабинетом и деплоем (фазы 13–17).
+> Состояние проекта — контрольная точка **M1** и фазы 8–12: готовы REST API, движок из 20 правил, скоринг, CRUD, очередь, GitHub App, второе мнение LLM, симулятор весов, тренды, аудит, метрики и документация API. Анимация призмы, бейджи CI и покрытия, ссылка на живой сайт и скриншоты появятся вместе с веб-кабинетом и деплоем (фазы 13–17).
 
 Курсовая работа, Хекслет Колледж.
 
@@ -48,7 +48,8 @@ PRism решает задачу иначе. Он не выносит приго�
 - ✓ Настройка весов и параметров правил (admin) с журналом аудита.
 - ✓ Статистика: вердикты, решения, доля ложных срабатываний, топ сигналов, гистограмма скоров; точность каждого правила по решениям.
 - ✓ Публичные демо-отчёты без входа.
-- ◌ Симулятор весов «что если», тренды, профиль автора, журнал аудита в интерфейсе, состояние системы, метрики (фаза 12).
+- ✓ Симулятор весов «что если» на истории анализов, тренды по дням, профиль автора, поиск, журнал аудита, состояние системы и метрики Prometheus (фаза 12; экраны — в веб-кабинете).
+- ✓ Ретеншн раз в сутки и детерминированная демо-история за 60 дней в сиде (фаза 12).
 
 **Пользователи и безопасность**
 
@@ -390,49 +391,59 @@ curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TO
 
 Все пути под `/api`. Подробно, с параметрами, примерами и кодами ошибок — [`docs/api.md`](docs/api.md); интерактивно — Swagger UI `/api/docs`.
 
-| Метод и путь                                   | Назначение                           | Доступ           |
-| ---------------------------------------------- | ------------------------------------ | ---------------- |
-| `GET /health`, `GET /ready`                    | Процесс жив; база и Redis отвечают   | guest            |
-| `GET /config`                                  | Фича-флаги, режим GitHub, версия     | guest            |
-| `POST /auth/register`                          | Регистрация                          | guest            |
-| `POST /auth/login`                             | Вход: access JWT и refresh-cookie    | guest            |
-| `POST /auth/demo-login`                        | Вход демо-мейнтейнером (`DEMO_MODE`) | guest            |
-| `GET /auth/me`                                 | Текущий пользователь                 | user             |
-| `POST /auth/refresh`                           | Новый access по cookie, ротация      | cookie           |
-| `POST /auth/logout`                            | Выйти на этом устройстве             | cookie           |
-| `POST /auth/logout-all`                        | Выйти на всех устройствах            | user             |
-| `GET /auth/sessions`                           | Активные сессии                      | user             |
-| `DELETE /auth/sessions/:familyId`              | Завершить свою сессию                | user             |
-| `PATCH /auth/password`                         | Смена пароля                         | user             |
-| `GET /users`                                   | Пользователи                         | admin            |
-| `PATCH /users/me`                              | Своё имя                             | user             |
-| `PATCH /users/:id/role`                        | Смена роли                           | admin            |
-| `GET /analyses`                                | Список с фильтрами и пагинацией      | user             |
-| `POST /analyses`                               | Анализ по ссылке на PR               | user             |
-| `GET /analyses/:id`                            | Полный отчёт                         | владелец / admin |
-| `PATCH /analyses/:id`                          | Решение и заметка                    | владелец / admin |
-| `DELETE /analyses/:id`                         | Удаление (сигналы каскадом)          | владелец / admin |
-| `POST /analyses/:id/rerun`                     | Перезапуск на текущих весах          | владелец / admin |
-| `GET /analyses/:id/history`                    | Анализы PR по коммитам               | владелец / admin |
-| `GET /analyses/:id/comment`                    | Вежливый комментарий автору          | владелец / admin |
-| `POST /analyses/:id/stream-ticket`             | Билет на поток анализа (30 с)        | владелец / admin |
-| `GET /analyses/:id/events?ticket=`             | SSE: стадии, итог, LLM               | билет            |
-| `POST /analyses/stream-ticket`                 | Билет на поток входящих              | user             |
-| `GET /analyses/events?ticket=`                 | SSE: новые и обновлённые анализы     | билет            |
-| `GET /repositories`                            | Репозитории                          | user             |
-| `POST /repositories`                           | Добавить репозиторий                 | user             |
-| `GET /repositories/:id`                        | Репозиторий и последние анализы      | владелец / admin |
-| `PATCH /repositories/:id`                      | Пороги и настройки                   | владелец / admin |
-| `DELETE /repositories/:id`                     | Удалить                              | admin            |
-| `GET /rules`, `GET /rules/:id`                 | Каталог правил                       | guest            |
-| `PATCH /rules/:id`                             | Вес, включение, параметры            | admin            |
-| `GET/POST /trust`, `PATCH/DELETE /trust/:id`   | Списки доверия                       | admin            |
-| `GET /stats/overview`                          | Сводка за период                     | user             |
-| `GET /stats/rules`                             | Точность правил                      | admin            |
-| `GET /demo/analyses`, `GET /demo/analyses/:id` | Эталонные отчёты                     | guest            |
-| `GET /docs`, `GET /docs.json`                  | Swagger UI и OpenAPI                 | guest            |
+| Метод и путь                                      | Назначение                           | Доступ           |
+| ------------------------------------------------- | ------------------------------------ | ---------------- |
+| `GET /health`, `GET /ready`                       | Процесс жив; база и Redis отвечают   | guest            |
+| `GET /config`                                     | Фича-флаги, режим GitHub, версия     | guest            |
+| `POST /auth/register`                             | Регистрация                          | guest            |
+| `POST /auth/login`                                | Вход: access JWT и refresh-cookie    | guest            |
+| `POST /auth/demo-login`                           | Вход демо-мейнтейнером (`DEMO_MODE`) | guest            |
+| `GET /auth/me`                                    | Текущий пользователь                 | user             |
+| `POST /auth/refresh`                              | Новый access по cookie, ротация      | cookie           |
+| `POST /auth/logout`                               | Выйти на этом устройстве             | cookie           |
+| `POST /auth/logout-all`                           | Выйти на всех устройствах            | user             |
+| `GET /auth/sessions`                              | Активные сессии                      | user             |
+| `DELETE /auth/sessions/:familyId`                 | Завершить свою сессию                | user             |
+| `PATCH /auth/password`                            | Смена пароля                         | user             |
+| `GET /users`                                      | Пользователи                         | admin            |
+| `PATCH /users/me`                                 | Своё имя                             | user             |
+| `PATCH /users/:id/role`                           | Смена роли                           | admin            |
+| `GET /analyses`                                   | Список с фильтрами и пагинацией      | user             |
+| `POST /analyses`                                  | Анализ по ссылке на PR               | user             |
+| `GET /analyses/:id`                               | Полный отчёт                         | владелец / admin |
+| `PATCH /analyses/:id`                             | Решение и заметка                    | владелец / admin |
+| `DELETE /analyses/:id`                            | Удаление (сигналы каскадом)          | владелец / admin |
+| `POST /analyses/:id/rerun`                        | Перезапуск на текущих весах          | владелец / admin |
+| `GET /analyses/:id/history`                       | Анализы PR по коммитам               | владелец / admin |
+| `GET /analyses/:id/comment`                       | Вежливый комментарий автору          | владелец / admin |
+| `POST /analyses/:id/stream-ticket`                | Билет на поток анализа (30 с)        | владелец / admin |
+| `GET /analyses/:id/events?ticket=`                | SSE: стадии, итог, LLM               | билет            |
+| `POST /analyses/stream-ticket`                    | Билет на поток входящих              | user             |
+| `GET /analyses/events?ticket=`                    | SSE: новые и обновлённые анализы     | билет            |
+| `GET /repositories`                               | Репозитории                          | user             |
+| `POST /repositories`                              | Добавить репозиторий                 | user             |
+| `GET /repositories/:id`                           | Репозиторий и последние анализы      | владелец / admin |
+| `PATCH /repositories/:id`                         | Пороги и настройки                   | владелец / admin |
+| `DELETE /repositories/:id`                        | Удалить                              | admin            |
+| `GET /rules`, `GET /rules/:id`                    | Каталог правил                       | guest            |
+| `PATCH /rules/:id`                                | Вес, включение, параметры            | admin            |
+| `POST /rules/simulate`                            | Симулятор весов «что если»           | admin            |
+| `GET/POST /trust`, `PATCH/DELETE /trust/:id`      | Списки доверия                       | admin            |
+| `GET /stats/overview`                             | Сводка за период                     | user             |
+| `GET /stats/rules`                                | Точность правил                      | admin            |
+| `GET /stats/trends`                               | Вердикты по дням                     | user             |
+| `GET /contributors/:login`                        | Профиль автора PR                    | user             |
+| `GET /search?q=`                                  | Поиск анализов, авторов, правил      | user             |
+| `GET /audit`                                      | Журнал аудита                        | admin            |
+| `GET /system/status`                              | Состояние системы                    | admin            |
+| `GET /github/install-url`, `GET /github/callback` | Установка GitHub App (`GITHUB_APP`)  | user / GitHub    |
+| `POST /webhooks/github`                           | Вебхуки GitHub (`GITHUB_APP`)        | подпись          |
+| `GET /demo/analyses`, `GET /demo/analyses/:id`    | Эталонные отчёты                     | guest            |
+| `GET /docs`, `GET /docs.json`                     | Swagger UI и OpenAPI                 | guest            |
 
-Четыре эндпоинта живого статуса работают только с очередью (`QUEUE_ENABLED=true` и непустой `REDIS_URL`), без неё отвечают 404 `FEATURE_DISABLED`. Остальные эндпоинты ТЗ (симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) добавляются в фазах 10–12.
+Вне `/api`: `GET /metrics` — метрики Prometheus (флаг `METRICS_ENABLED`).
+
+Четыре эндпоинта живого статуса работают только с очередью (`QUEUE_ENABLED=true` и непустой `REDIS_URL`), без неё отвечают 404 `FEATURE_DISABLED`. Маршруты GitHub App отвечают 404 `FEATURE_DISABLED`, пока выключен флаг `GITHUB_APP`.
 
 ## Как работает анализ
 
@@ -452,7 +463,7 @@ curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TO
 ## Тесты
 
 ```bash
-npm test -w @prism/api                 # 562 теста API (нужны контейнеры из npm run setup)
+npm test -w @prism/api                 # 611 тестов API (нужны контейнеры из npm run setup)
 npm run test:coverage -w @prism/api    # с покрытием, порог 80% для analyzer, services, middleware
 npm test -w @prism/shared              # тесты общих схем
 npm run lint                           # ESLint

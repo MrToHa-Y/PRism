@@ -13,6 +13,8 @@ import { publishCheckRun } from "./checkrun.service.js"
 import { getLlmProvider, requestLlmOpinion } from "./llm.service.js"
 import { getEnabledRules, rulesHash } from "./rule.service.js"
 import { getTrustStatus } from "./trust.service.js"
+import { bumpStatsVersion } from "./stats.service.js"
+import { recordAnalysisFinished, recordLlmFinished } from "../metrics/prometheus.js"
 
 const GENERIC_ERROR = "Не удалось выполнить анализ, попробуйте перезапустить"
 
@@ -88,7 +90,7 @@ async function analyze(analysis, options) {
         verdict,
         categoryPoints,
         aiTraces,
-        metrics: ctx.metrics,
+        metrics: { ...ctx.metrics, accountAgeDays: ctx.author.accountAgeDays },
         trustStatus: trust?.status ?? null,
         trustReason: trust?.status === "DENOUNCED" ? trustReason : null,
         additions: ctx.pr.additions,
@@ -124,6 +126,7 @@ async function analyze(analysis, options) {
     finishedAt,
     durationMs: finishedAt.getTime() - startedAt.getTime()
   })
+  await bumpStatsVersion()
   await publishCheckRun(analysis.id)
   if (deferLlm) {
     await deferOpinion(analysis, options.requestId)
@@ -158,5 +161,10 @@ export async function runAnalysisPipeline(analysisId, options = {}) {
       throw error
     }
   }
-  return prisma.analysis.findUnique({ where: { id: analysisId } })
+  const finished = await prisma.analysis.findUnique({ where: { id: analysisId } })
+  if (options.recordMetrics !== false) {
+    recordAnalysisFinished(finished)
+    recordLlmFinished(finished)
+  }
+  return finished
 }

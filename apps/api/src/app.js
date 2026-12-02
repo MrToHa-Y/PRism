@@ -6,6 +6,7 @@ import { pinoHttp } from "pino-http"
 import { env } from "./config/env.js"
 import { logger } from "./config/logger.js"
 import { mountSwagger } from "./docs/openapi.js"
+import { httpMetrics, metricsHandler } from "./metrics/prometheus.js"
 import { errorHandler } from "./middleware/errorHandler.js"
 import { notFound } from "./middleware/notFound.js"
 import { requestId } from "./middleware/requestId.js"
@@ -32,6 +33,7 @@ export function createApp() {
   const app = express()
   app.set("trust proxy", env.TRUST_PROXY ? 1 : false)
   app.use(requestId)
+  app.use(httpMetrics)
   app.use(
     pinoHttp({
       logger,
@@ -47,6 +49,7 @@ export function createApp() {
   app.use(express.json({ limit: "1mb" }))
   app.use(cookieParser())
   app.use("/api", createRouter())
+  app.get("/metrics", metricsHandler)
   mountSwagger(app)
   app.use(notFound)
   app.use(errorHandler)

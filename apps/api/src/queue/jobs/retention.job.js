@@ -11,14 +11,21 @@ export async function processRetentionJob({ now = new Date() } = {}) {
     const analyses = await tx.analysis.deleteMany({
       where: { decision: "PENDING", isReference: false, createdAt: { lt: analysesBefore } }
     })
-    return { analysesDeleted: analyses.count, tokensDeleted: await purgeExpired({ now }, tx) }
-  })
-  await audit.record({
-    actorId: null,
-    action: "system.retention",
-    entity: "System",
-    entityId: "retention",
-    after: { ...result, retentionDays: env.RETENTION_DAYS }
+    const counts = {
+      analysesDeleted: analyses.count,
+      tokensDeleted: await purgeExpired({ now }, tx)
+    }
+    await audit.record(
+      {
+        actorId: null,
+        action: "system.retention",
+        entity: "System",
+        entityId: "retention",
+        after: { ...counts, retentionDays: env.RETENTION_DAYS }
+      },
+      tx
+    )
+    return counts
   })
   logger.info(result, "Ретеншн выполнен")
   return result

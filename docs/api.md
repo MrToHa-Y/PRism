@@ -1,6 +1,6 @@
 # Справочник REST API PRism
 
-Документ описывает эндпоинты контрольной точки M1 (фаза 7), живого статуса (фаза 8), сессий (фаза 9) и GitHub App с вебхуками (фаза 10). Эндпоинты следующих фаз (симулятор, тренды, профиль автора, поиск, аудит, состояние системы, метрики) дописываются в фазе 17.
+Документ описывает эндпоинты контрольной точки M1 (фаза 7), живого статуса (фаза 8), сессий (фаза 9), GitHub App с вебхуками (фаза 10), а также симулятор весов, тренды, профиль автора, поиск, аудит, состояние системы и метрики Prometheus (фаза 12).
 
 Интерактивная версия с теми же схемами — Swagger UI: `http://localhost:3000/api/docs`, JSON — `http://localhost:3000/api/docs.json`. Примеры ответов ниже сняты с настоящего API в режиме фикстур.
 
@@ -680,6 +680,59 @@ curl -X PATCH http://localhost:3000/api/rules/2 \
 { "error": { "code": "VALIDATION_ERROR", "message": "Некорректные параметры правила", "details": [{ "path": "params.minAccountAgeDays", "message": "Слишком маленькое значение: ожидалось, что number будет >=1" }], "requestId": "..." } }
 ```
 
+### POST /rules/simulate
+
+Симулятор весов: что стало бы с недавними анализами при других весах или выключенных правилах. Ничего не сохраняет. Сеть и GitHub не нужны: скор пересчитывается по сохранённым сигналам той же формулой, что и в движке (сумма баллов по категориям, потолок 100, списки доверия, пороги репозитория).
+
+- **Доступ:** admin.
+- **Тело** (все поля необязательны):
+  - `weights` — новые веса по коду правила (0–30), например `{ "DESC_LLM_PHRASES": 25 }`;
+  - `enabled` — включение и выключение по коду, например `{ "DIFF_NO_TESTS": false }`;
+  - `days` — глубина выборки (7–365, по умолчанию 30);
+  - `limit` — сколько последних завершённых анализов взять (50–2000, по умолчанию 500).
+- «До» — пересчёт с текущими весами из базы, а не скор, сохранённый в анализе. Так разница показывает только эффект предложенной правки, даже если веса уже меняли после анализа.
+
+```bash
+curl -X POST http://localhost:3000/api/rules/simulate \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"weights":{"DESC_LLM_PHRASES":25}}'
+```
+
+- **Ответ 200** (снят на сиде с демо-историей; 145 анализов за 161 мс, список `changes` сокращён до двух из 48):
+
+```json
+{
+  "sampleSize": 145,
+  "before": { "CLEAN": 105, "REVIEW": 10, "SLOP": 30 },
+  "after": { "CLEAN": 100, "REVIEW": 13, "SLOP": 32 },
+  "changed": 48,
+  "falsePositivesResolved": 0,
+  "truePositivesLost": 0,
+  "changes": [
+    {
+      "id": 774,
+      "prKey": "openfield/tinyparse#227",
+      "title": "Improve error handling across modules",
+      "decision": "PENDING",
+      "before": { "score": 28, "verdict": "CLEAN" },
+      "after": { "score": 43, "verdict": "REVIEW" }
+    },
+    {
+      "id": 818,
+      "prKey": "openfield/tinyparse#249",
+      "title": "Optimize performance across the codebase",
+      "decision": "CONFIRMED_SLOP",
+      "before": { "score": 51, "verdict": "REVIEW" },
+      "after": { "score": 65, "verdict": "SLOP" }
+    }
+  ]
+}
+```
+
+`changed` — анализы, у которых изменился скор или вердикт. `falsePositivesResolved` — анализы с решением `FALSE_POSITIVE`, которые после правки получили вердикт мягче прежнего REVIEW или SLOP. `truePositivesLost` — анализы с решением `CONFIRMED_SLOP`, которые перестали быть SLOP. `changes` — до 50 строк: сначала те, где сменился вердикт, затем по модулю изменения скора.
+
+- **Ошибки:** 400 (неизвестный код правила, вес вне 0–30, лишнее поле), 401, 403.
+
 ---
 
 ## Доверие
@@ -772,9 +825,213 @@ curl -X PATCH http://localhost:3000/api/rules/2 \
 { "ruleId": 2, "code": "AUTHOR_PR_BURST", "name": "Всплеск PR", "category": "author", "weight": 20, "tp": 9, "fp": 3, "n": 12, "precision": 0.75, "lowPrecision": false, "enoughData": true }
 ```
 
-`tp` — правило сработало, решение `CONFIRMED_SLOP`; `fp` — сработало, решение `FALSE_POSITIVE`; `enoughData` — `n ≥ 10`; `lowPrecision` — точность ниже 0,6 при достаточных данных.
+`tp` — правило сработало, решение `CONFIRMED_SLOP`; `fp` — сработало, решение `FALSE_POSITIVE`; `enoughData` — `n ≥ 10`; `lowPrecision` — точность ниже 0,5 при достаточных данных.
 
 - **Ошибки:** 401, 403.
+
+### GET /stats/trends
+
+Вердикты по дням для графика трендов. Дни без анализов присутствуют с нулями, поэтому линия графика не рвётся.
+
+- **Доступ:** user. Пользователь видит анализы, которые запускал сам, и анализы своих репозиториев; админ — все.
+- **Query:** `days` (7–365, по умолчанию 30), `repositoryId`.
+- **Ответ 200** (`?days=7`, снят на сиде с демо-историей; первый и последний день включены, поэтому строк на одну больше, чем `days`):
+
+```json
+[
+  { "date": "2026-11-25", "CLEAN": 5, "REVIEW": 0, "SLOP": 2 },
+  { "date": "2026-11-26", "CLEAN": 3, "REVIEW": 0, "SLOP": 3 },
+  { "date": "2026-11-27", "CLEAN": 5, "REVIEW": 1, "SLOP": 0 },
+  { "date": "2026-11-28", "CLEAN": 2, "REVIEW": 1, "SLOP": 0 },
+  { "date": "2026-11-29", "CLEAN": 2, "REVIEW": 0, "SLOP": 2 },
+  { "date": "2026-11-30", "CLEAN": 4, "REVIEW": 0, "SLOP": 3 },
+  { "date": "2026-12-01", "CLEAN": 2, "REVIEW": 1, "SLOP": 0 },
+  { "date": "2026-12-02", "CLEAN": 6, "REVIEW": 2, "SLOP": 4 }
+]
+```
+
+- **Ошибки:** 400, 401.
+
+### Кэш статистики
+
+`/stats/overview` и `/stats/trends` кэшируются в Redis на 60 секунд. Ключ кэша включает роль или id пользователя, период, репозиторий и номер версии `stats:v`. Номер растёт при каждом событии, которое меняет цифры: анализ завершён, пришло мнение LLM, принято решение, анализ удалён. Поэтому кэш не отдаёт устаревшие данные после решения мейнтейнера. Без Redis статистика считается при каждом запросе.
+
+---
+
+## Авторы и поиск
+
+### GET /contributors/:login
+
+Профиль автора PR по анализам, которые видит пользователь. Логин сравнивается без учёта регистра.
+
+- **Доступ:** user.
+- **Ответ 200** (снят на сиде; список `analyses` сокращён до одной строки из 12):
+
+```json
+{
+  "login": "code-helper-2026",
+  "avatarUrl": "https://avatars.githubusercontent.com/code-helper-2026",
+  "accountAgeDays": 14,
+  "totals": { "analyses": 12, "avgScore": 69.2 },
+  "verdicts": { "CLEAN": 0, "REVIEW": 3, "SLOP": 9 },
+  "decisions": { "PENDING": 2, "CONFIRMED_SLOP": 9, "FALSE_POSITIVE": 1, "ACCEPTED": 0 },
+  "trust": null,
+  "analyses": [
+    {
+      "id": 7,
+      "prKey": "openfield/tinyparse#427",
+      "title": "Fix critical memory leak in parser module",
+      "authorLogin": "code-helper-2026",
+      "status": "DONE",
+      "trigger": "MANUAL",
+      "score": 78,
+      "verdict": "SLOP",
+      "decision": "CONFIRMED_SLOP",
+      "createdAt": "2026-12-02T18:02:41.686Z",
+      "repository": { "id": 1, "fullName": "openfield/tinyparse" }
+    }
+  ]
+}
+```
+
+Строки `analyses` — те же, что в списке анализов (часть полей опущена в примере), последние 50. `accountAgeDays` берётся из метрик последнего анализа, где он известен. `trust` — запись из списка доверия с автором записи или `null`.
+
+- **Ошибки:** 401, 404 `NOT_FOUND` (у пользователя нет анализов этого автора — чужие анализы не раскрываются даже фактом существования).
+
+### GET /search?q=
+
+Глобальный поиск для командной палитры.
+
+- **Доступ:** user. **Query:** `q` — 2–100 символов.
+- Ищет без учёта регистра: анализы по заголовку и `prKey` (до 5, в области видимости пользователя), авторов по логину (до 5, по числу анализов), правила по коду и названию (до 5).
+- **Ответ 200** (`?q=parser`):
+
+```json
+{
+  "analyses": [
+    { "id": 7, "prKey": "openfield/tinyparse#427", "title": "Fix critical memory leak in parser module", "verdict": "SLOP" },
+    { "id": 2, "prKey": "openfield/tinyparse#418", "title": "Add streaming parser API", "verdict": "CLEAN" }
+  ],
+  "authors": [],
+  "rules": []
+}
+```
+
+Пример `?q=quantum`: `"authors": [{ "login": "quantum-dev-7731", "analyses": 8 }]`. Пример `?q=LLM`: в `rules` попадают `DESC_LLM_PHRASES` и `LLM_DESC_MISMATCH`.
+
+- **Ошибки:** 400 (`q` короче 2 символов), 401.
+
+---
+
+## Аудит
+
+### GET /audit
+
+Журнал значимых действий: решения, удаления и перезапуски анализов, правки правил и списков доверия, смена ролей, подключение и правка репозиториев, установка GitHub App, выход со всех устройств, смена пароля, повторное использование refresh-токена, ретеншн. Запись делается в той же транзакции, что и само действие: если действие откатилось, записи нет.
+
+- **Доступ:** admin.
+- **Query:** `actorId`, `action` (одно из 16 действий, например `rule.update`), `entity` (`Analysis`, `Rule`, `TrustEntry`, `User`, `Repository`, `System`), `from`, `to` (даты ISO), `page`, `limit`.
+- Порядок — от новых к старым. `before` и `after` хранят только изменённые поля: правка, которая ничего не меняет, записи не создаёт. Системные действия (ретеншн, вебхук установки) имеют `actor: null`.
+- **Ответ 200** (`?limit=2`):
+
+```json
+{
+  "data": [
+    {
+      "id": 5,
+      "action": "analysis.rerun",
+      "entity": "Analysis",
+      "entityId": "17",
+      "before": { "score": 14, "verdict": "CLEAN" },
+      "after": null,
+      "requestId": "964b48a5-8805-44a7-97b1-961ec1dc2d06",
+      "createdAt": "2026-12-02T21:46:38.237Z",
+      "actor": { "id": 2, "email": "maintainer@prism.local", "name": "Demo Maintainer", "role": "USER" }
+    }
+  ],
+  "meta": { "page": 1, "limit": 2, "total": 5, "totalPages": 3 }
+}
+```
+
+`requestId` совпадает с заголовком `X-Request-Id` запроса, который вызвал действие, — по нему запись находится в логах сервера.
+
+- **Ошибки:** 400, 401, 403.
+
+---
+
+## Состояние системы и метрики
+
+### GET /system/status
+
+Панель администратора: всё, что нужно, чтобы понять, здоров ли PRism.
+
+- **Доступ:** admin.
+- **Ответ 200** (API на машине разработчика: очередь включена, GitHub в режиме фикстур):
+
+```json
+{
+  "version": "0.1.0",
+  "engineVersion": "1.0.0",
+  "uptimeSeconds": 2,
+  "githubMode": "fixtures",
+  "flags": { "AUTH_REFRESH": true, "GITHUB_APP": false, "QUEUE_ENABLED": true, "LLM_ENABLED": true, "CHECK_RUNS": false, "METRICS_ENABLED": true, "DEMO_MODE": false },
+  "db": "ok",
+  "redis": "ok",
+  "queues": {
+    "analysis": { "waiting": 0, "active": 0, "delayed": 0, "failed": 0, "completed": 0, "paused": 0 },
+    "llm": { "waiting": 0, "active": 0, "delayed": 0, "failed": 0, "completed": 0, "paused": 0 },
+    "maintenance": { "waiting": 0, "active": 0, "delayed": 0, "failed": 0, "completed": 0, "paused": 0 }
+  },
+  "failedLastHour": 0,
+  "webhooks": [],
+  "githubRateLimit": { "core": null, "search": null },
+  "llmUsage": { "provider": "openai", "model": "gemini-flash-latest", "today": 0, "limit": 200 }
+}
+```
+
+- `queues` — пустой объект, если очередь выключена. `failedLastHour` — упавшие задачи анализа за час; без очереди — анализы со статусом FAILED за час из базы.
+- `webhooks` — последние доставки из памяти процесса: `{ deliveryId, event, action, result, at }`.
+- `githubRateLimit` — последний известный остаток лимитов GitHub из заголовков ответов (`null`, пока запросов не было).
+- `llmUsage` — провайдер и модель второго мнения, сколько запросов потрачено сегодня и дневной лимит `LLM_DAILY_LIMIT`. Ключи провайдеров в ответ не попадают.
+- **Ошибки:** 401, 403.
+
+### GET /metrics
+
+Метрики в текстовом формате Prometheus. Адрес — без префикса `/api`: `http://localhost:3000/metrics`.
+
+- **Доступ:** открыт, как принято для Prometheus; закрывается на уровне сети или прокси. **Флаг:** `METRICS_ENABLED` (при `false` — 404 `NOT_FOUND`).
+- **Метрики PRism:**
+
+| Метрика | Тип | Метки | Что считает |
+|---|---|---|---|
+| `http_request_duration_seconds` | histogram | `method`, `route`, `status` | Длительность запросов к API; `route` — шаблон маршрута (`/api/contributors/:login`), а не конкретный адрес, чтобы число рядов не росло |
+| `prism_analyses_total` | counter | `verdict`, `trigger` | Завершённые анализы |
+| `prism_analysis_duration_seconds` | histogram | `trigger` | Время анализа от старта до DONE |
+| `prism_queue_jobs` | gauge | `queue`, `state` | Задачи в очередях BullMQ; считается в момент запроса `/metrics` |
+| `prism_github_errors_total` | counter | `kind` (`not_found`, `rate_limited`, `unavailable`) | Ошибки обращения к GitHub |
+| `prism_llm_requests_total` | counter | `status` (`done`, `cached`, `failed`, `limited`) | Итоги второго мнения LLM |
+| `prism_webhooks_total` | counter | `result` | Доставки вебхуков по результату обработки |
+
+Плюс стандартные метрики процесса Node.js от `prom-client` (`process_cpu_seconds_total`, `nodejs_heap_size_used_bytes`, задержка event loop и другие).
+
+- **Фрагмент ответа** (после одного ручного анализа с вердиктом REVIEW и cached-мнением LLM):
+
+```text
+# HELP http_request_duration_seconds Длительность HTTP-запросов к API
+# TYPE http_request_duration_seconds histogram
+http_request_duration_seconds_count{method="POST",route="/api/rules/simulate",status="200"} 1
+http_request_duration_seconds_count{method="GET",route="/api/contributors/:login",status="200"} 1
+# HELP prism_queue_jobs Задачи в очередях BullMQ по состоянию
+# TYPE prism_queue_jobs gauge
+prism_queue_jobs{queue="analysis",state="waiting"} 0
+prism_queue_jobs{queue="llm",state="waiting"} 0
+# HELP prism_llm_requests_total Итоги второго мнения LLM
+# TYPE prism_llm_requests_total counter
+prism_llm_requests_total{status="cached"} 1
+prism_analyses_total{verdict="REVIEW",trigger="MANUAL"} 1
+```
+
+Счётчики живут в памяти процесса API и обнуляются при перезапуске; Prometheus учитывает это сам (`rate()` и `increase()` понимают сброс счётчика). В режиме очереди анализы выполняет воркер, а считает их API по событиям BullMQ, поэтому достаточно опрашивать один процесс.
 
 ---
 

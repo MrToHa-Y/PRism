@@ -2,13 +2,19 @@ import {
   analysisHistoryItem,
   analysisListItem,
   analysisReport,
+  auditItem,
   commentResponse,
+  contributorResponse,
   overviewResponse,
   paginated,
   precisionResponse,
   repositoryDetail,
   repositoryItem,
   ruleItem,
+  searchResponse,
+  simulationResult,
+  systemStatusResponse,
+  trendsResponse,
   trustItem
 } from "@prism/shared"
 import { describe, expect, it } from "vitest"
@@ -44,7 +50,11 @@ describe("контракт: ответы совпадают со схемами 
       [repositoryDetail, `/api/repositories/${repositoryId}`],
       [ruleItem.array(), "/api/rules"],
       [overviewResponse, "/api/stats/overview"],
-      [precisionResponse, "/api/stats/rules"]
+      [precisionResponse, "/api/stats/rules"],
+      [trendsResponse, "/api/stats/trends"],
+      [contributorResponse, `/api/contributors/${created.body.authorLogin}`],
+      [searchResponse, "/api/search?q=error"],
+      [systemStatusResponse, "/api/system/status"]
     ]
     for (const [schema, path] of responses) {
       const res = await api().get(path).set(auth).expect(200)
@@ -62,6 +72,15 @@ describe("контракт: ответы совпадают со схемами 
       .send({ decision: "FALSE_POSITIVE" })
       .expect(200)
     expectSchema(analysisReport, decided.body)
+    const audit = await api().get("/api/audit").set(auth).expect(200)
+    expectSchema(paginated(auditItem), audit.body)
+    expect(audit.body.data.length).toBeGreaterThanOrEqual(2)
+    const simulation = await api()
+      .post("/api/rules/simulate")
+      .set(auth)
+      .send({ weights: { DESC_LLM_PHRASES: 20 } })
+      .expect(200)
+    expectSchema(simulationResult, simulation.body)
   })
 
   it("каждый смонтированный маршрут описан в OpenAPI", () => {
@@ -71,20 +90,21 @@ describe("контракт: ответы совпадают со схемами 
       )
     )
     const mounted = []
-    const walk = (stack) => {
+    const walk = (stack, prefix) => {
       for (const layer of stack) {
         if (layer.route) {
           const path = layer.route.path.replace(/:(\w+)/g, "{$1}")
           for (const method of Object.keys(layer.route.methods)) {
-            mounted.push(`${method.toUpperCase()} /api${path}`)
+            mounted.push(`${method.toUpperCase()} ${prefix}${path}`)
           }
         } else if (layer.handle?.stack) {
-          walk(layer.handle.stack)
+          walk(layer.handle.stack, "/api")
         }
       }
     }
-    walk(app.router.stack)
+    walk(app.router.stack, "")
     const apiRoutes = mounted.filter((route) => !route.includes("/docs"))
+    expect(apiRoutes).toContain("GET /metrics")
     expect(apiRoutes.length).toBeGreaterThanOrEqual(35)
     expect(apiRoutes.filter((route) => !documented.has(route))).toEqual([])
   })

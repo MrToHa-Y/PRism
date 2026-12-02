@@ -8,6 +8,7 @@ import { cacheOpinion, getCachedOpinion, tryConsume } from "../integrations/llm/
 import { buildMessages, JSON_REMINDER } from "../integrations/llm/prompt.js"
 import { getLlmProvider } from "../integrations/llm/provider.js"
 import { parseLlmResponse } from "../integrations/llm/response-schema.js"
+import { bumpStatsVersion } from "./stats.service.js"
 
 export { getLlmProvider }
 
@@ -85,7 +86,7 @@ export async function askProvider(provider, messages, { headSha, timeoutMs = env
 async function saveOpinion(analysis, opinion, provider, { fromCache }) {
   const rule = await prisma.rule.findUnique({ where: { code: "LLM_DESC_MISMATCH" } })
   const signal = rule?.enabled ? buildLlmSignal(rule, opinion) : null
-  return prisma.$transaction(async (tx) => {
+  const saved = await prisma.$transaction(async (tx) => {
     await tx.analysisSignal.deleteMany({
       where: { analysisId: analysis.id, ruleId: rule?.id ?? -1 }
     })
@@ -118,6 +119,8 @@ async function saveOpinion(analysis, opinion, provider, { fromCache }) {
       }
     })
   })
+  await bumpStatsVersion()
+  return saved
 }
 
 export async function requestLlmOpinion(

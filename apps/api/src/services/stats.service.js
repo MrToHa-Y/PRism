@@ -1,13 +1,18 @@
 import { CATEGORY_KEYS, DECISIONS, VERDICTS, emptyCategoryPoints, roundPoints } from "@prism/shared"
+import { Prisma } from "@prisma/client"
+import { logger } from "../config/logger.js"
 import { prisma } from "../config/prisma.js"
+import { getRedis, isRedisReady } from "../config/redis.js"
 import { addDays, startOfDayUtc } from "../utils/time.js"
-import { analysisScopeWhere } from "./access.service.js"
+import { analysisScopeWhere, isAdmin } from "./access.service.js"
 import { computePrecision } from "./rule.service.js"
 
 const HISTOGRAM_BINS = 20
 const BIN_SIZE = 5
 const TOP_SIGNALS = 8
 const SHARE_DIGITS = 10000
+export const STATS_CACHE_SECONDS = 60
+export const STATS_VERSION_KEY = "stats:v"
 
 const share = (part, whole) =>
   whole > 0 ? Math.round((part / whole) * SHARE_DIGITS) / SHARE_DIGITS : 0
@@ -103,7 +108,94 @@ async function topSignals(where) {
   }))
 }
 
-export async function overview(user, { days, repositoryId }, now = new Date()) {
+export function statsCacheKey(kind, user, { days, repositoryId }, version) {
+  const owner = isAdmin(user) ? "admin" : `user:${user.id}`
+  return `stats:${kind}:${owner}:${days}:${repositoryId ?? "all"}:v${version}`
+}
+
+export async function bumpStatsVersion() {
+  if (!isRedisReady()) {
+    return
+  }
+  try {
+    await getRedis().incr(STATS_VERSION_KEY)
+  } catch (error) {
+    logger.warn({ err: error.message }, "Не удалось сбросить кэш статистики")
+  }
+}
+
+async function withStatsCache(kind, user, params, compute) {
+  if (!isRedisReady()) {
+    return compute()
+  }
+  const redis = getRedis()
+  let key
+  try {
+    const version = (await redis.get(STATS_VERSION_KEY)) ?? "0"
+    key = statsCacheKey(kind, user, params, version)
+    const hit = await redis.get(key)
+    if (hit) {
+      return JSON.parse(hit)
+    }
+  } catch {
+    return compute()
+  }
+  const value = await compute()
+  try {
+    await redis.set(key, JSON.stringify(value), "EX", STATS_CACHE_SECONDS)
+  } catch {
+    return value
+  }
+  return value
+}
+
+export function overview(user, params) {
+  return withStatsCache("overview", user, params, () => computeOverview(user, params))
+}
+
+export function trends(user, params) {
+  return withStatsCache("trends", user, params, () => computeTrends(user, params))
+}
+
+function scopeSql(user, repositoryId) {
+  const owner = isAdmin(user)
+    ? Prisma.empty
+    : Prisma.sql`AND (a."createdById" = ${user.id} OR r."addedById" = ${user.id})`
+  const repository = repositoryId
+    ? Prisma.sql`AND a."repositoryId" = ${repositoryId}`
+    : Prisma.empty
+  return Prisma.sql`${owner} ${repository}`
+}
+
+export async function computeTrends(user, { days, repositoryId }, now = new Date()) {
+  const { from, to } = period(days, now)
+  const rows = await prisma.$queryRaw`
+    WITH days AS (
+      SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
+    ),
+    scoped AS (
+      SELECT date_trunc('day', a."createdAt")::date AS day, a.verdict::text AS verdict
+      FROM "Analysis" a
+      JOIN "Repository" r ON r.id = a."repositoryId"
+      WHERE a.status = 'DONE'
+        AND a.verdict IS NOT NULL
+        AND a."createdAt" >= ${from}
+        AND a."createdAt" <= ${to}
+        ${scopeSql(user, repositoryId)}
+    )
+    SELECT to_char(d.day, 'YYYY-MM-DD') AS date,
+      COUNT(s.verdict) FILTER (WHERE s.verdict = 'CLEAN')::int AS "CLEAN",
+      COUNT(s.verdict) FILTER (WHERE s.verdict = 'REVIEW')::int AS "REVIEW",
+      COUNT(s.verdict) FILTER (WHERE s.verdict = 'SLOP')::int AS "SLOP"
+    FROM days d
+    LEFT JOIN scoped s ON s.day = d.day
+    GROUP BY d.day
+    ORDER BY d.day
+  `
+  return rows
+}
+
+export async function computeOverview(user, { days, repositoryId }, now = new Date()) {
   const { from, to, previousFrom } = period(days, now)
   const scope = scopeWhere(user, repositoryId)
   const done = (gte, lte) => ({ AND: [scope, { status: "DONE", createdAt: { gte, lte } }] })

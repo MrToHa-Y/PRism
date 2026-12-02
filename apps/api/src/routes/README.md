@@ -24,7 +24,7 @@
 
 **health и ready — разные вопросы.** `health` отвечает «процесс жив?» и не трогает базу: Docker по нему решает, перезапускать ли контейнер. Если бы health проверял базу, падение PostgreSQL заставило бы Docker бесконечно перезапускать исправный API. `ready` отвечает «готов ли обслуживать запросы?»: проверяет базу и Redis, балансировщик по нему решает, слать ли трафик.
 
-`GET /api/system/status` (для админа) появится в Фазе 12, после авторизации и очередей.
+`GET /api/system/status` — `requireAuth` → `requireRole("ADMIN")` → `status`: версия, флаги, база, Redis, очереди, упавшие задачи за час, последние вебхуки, лимиты GitHub, расход LLM (фаза 12, подробности — `services/README.md`).
 
 ## auth.routes.js + auth.controller.js
 
@@ -102,11 +102,12 @@
 
 Каталог правил публичный: открытые критерии — часть идеи PRism, автор PR должен видеть, по чему его оценили. Изменение — только admin.
 
-| Маршрут                | Цепочка                                                        | Ответ       |
-| ---------------------- | -------------------------------------------------------------- | ----------- |
-| `GET /api/rules`       | `list`                                                         | 200 правила |
-| `GET /api/rules/:id`   | `validate(idParam)` → `getById`                                | 200 правило |
-| `PATCH /api/rules/:id` | `requireAuth` → `requireRole("ADMIN")` → `validate` → `update` | 200 правило |
+| Маршрут                    | Цепочка                                                                                  | Ответ              |
+| -------------------------- | ---------------------------------------------------------------------------------------- | ------------------ |
+| `GET /api/rules`           | `list`                                                                                   | 200 правила        |
+| `GET /api/rules/:id`       | `validate(idParam)` → `getById`                                                          | 200 правило        |
+| `PATCH /api/rules/:id`     | `requireAuth` → `requireRole("ADMIN")` → `validate` → `update`                           | 200 правило        |
+| `POST /api/rules/simulate` | `requireAuth` → `requireRole("ADMIN")` → `validate({ body: simulateBody })` → `simulate` | 200 итог симуляции |
 
 ### trust.routes.js + trust.controller.js
 
@@ -114,10 +115,11 @@
 
 ### stats.routes.js + stats.controller.js
 
-| Маршрут                                       | Доступ | Ответ               |
-| --------------------------------------------- | ------ | ------------------- |
-| `GET /api/stats/overview?days=&repositoryId=` | user   | 200 сводка          |
-| `GET /api/stats/rules`                        | admin  | 200 точность правил |
+| Маршрут                                       | Доступ | Ответ                |
+| --------------------------------------------- | ------ | -------------------- |
+| `GET /api/stats/overview?days=&repositoryId=` | user   | 200 сводка           |
+| `GET /api/stats/rules`                        | admin  | 200 точность правил  |
+| `GET /api/stats/trends?days=&repositoryId=`   | user   | 200 вердикты по дням |
 
 ### demo.routes.js + demo.controller.js
 
@@ -154,3 +156,16 @@
 | `GET /api/github/callback`    | без токена | 302 на `APP_URL/app/repositories?...` |
 
 Callback — переход браузера с GitHub, поэтому `requireAuth` на нём нет: пользователь определяется по подписанному `state`. Параметры `installation_id`, `setup_action`, `state` проверяет `githubCallbackQuery`; нечисловой `installation_id` даёт 400, а все остальные проблемы (неверный state, установка ждёт одобрения) — редирект с кодом в адресе, чтобы человек вернулся в кабинет, а не смотрел на JSON с ошибкой.
+
+## Маршруты фазы 12: аудит, авторы, поиск, метрики
+
+| Маршрут                        | Файлы                                                   | Цепочка                                                                             | Ответ                                              |
+| ------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `GET /api/audit`               | `audit.routes.js` + `audit.controller.js`               | `requireAuth` → `requireRole("ADMIN")` → `validate({ query: auditQuery })` → `list` | 200 страница журнала                               |
+| `GET /api/contributors/:login` | `contributors.routes.js` + `contributors.controller.js` | `requireAuth` → `validate({ params: loginParam })` → `getByLogin`                   | 200 профиль или 404                                |
+| `GET /api/search?q=`           | `search.routes.js` + `search.controller.js`             | `requireAuth` → `validate({ query: searchQuery })` → `search`                       | 200 `{ analyses, authors, rules }`                 |
+| `GET /metrics`                 | `app.js` → `metrics/prometheus.js`                      | `metricsHandler`                                                                    | 200 text/plain или 404 при `METRICS_ENABLED=false` |
+
+`loginParam` проверяет логин только как строку длиной 1–100: логин, которого нет среди анализов, всё равно даёт 404, поэтому отдельная проверка формата логина GitHub ничего бы не добавила.
+
+`/metrics` смонтирован в `app.js` **вне** `/api`: так его ждёт Prometheus по умолчанию, и на него не действуют лимиты запросов API. Middleware `httpMetrics` подключён в `app.js` сразу после `requestId` и замеряет каждый запрос; метка `route` — шаблон маршрута (`req.baseUrl + req.route.path`), например `/api/contributors/:login`. Если маршрут не найден — `unmatched`, чтобы случайные адреса сканеров не плодили новые ряды метрики.

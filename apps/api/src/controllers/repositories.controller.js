@@ -7,7 +7,9 @@ export async function list(req, res) {
 }
 
 export async function create(req, res) {
-  res.status(201).json(await repositoryService.createRepository(req.user, req.valid.body))
+  res
+    .status(201)
+    .json(await repositoryService.createRepository(req.user, req.valid.body, meta(req)))
 }
 
 export async function getById(req, res) {

@@ -93,6 +93,10 @@ export const contributorResponse = z
   })
   .openapi("ContributorResponse")
 
+export const loginParam = z.object({
+  login: z.string().trim().min(1).max(100).openapi({ example: "code-helper-2026" })
+})
+
 export const searchQuery = z.object({ q: z.string().trim().min(2).max(100) })
 
 export const searchResponse = z
