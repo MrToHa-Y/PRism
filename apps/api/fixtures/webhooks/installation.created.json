@@ -1,0 +1,40 @@
+{
+  "action": "created",
+  "installation": {
+    "id": 58123401,
+    "node_id": "MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9uNTgxMjM0MDE=",
+    "account": {
+      "login": "openfield",
+      "id": 9100001,
+      "type": "Organization"
+    },
+    "repository_selection": "selected",
+    "app_id": 1061234,
+    "app_slug": "prism-slop-detector",
+    "permissions": {
+      "metadata": "read",
+      "pull_requests": "read",
+      "contents": "read",
+      "checks": "write"
+    },
+    "events": [
+      "pull_request"
+    ],
+    "created_at": "2026-12-02T09:50:00Z"
+  },
+  "repositories": [
+    {
+      "id": 812345601,
+      "node_id": "R_812345601",
+      "name": "tinyparse",
+      "full_name": "openfield/tinyparse",
+      "private": false
+    }
+  ],
+  "requester": null,
+  "sender": {
+    "login": "openfield-maintainer",
+    "id": 9120001,
+    "type": "User"
+  }
+}

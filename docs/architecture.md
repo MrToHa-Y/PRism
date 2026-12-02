@@ -104,6 +104,37 @@ sequenceDiagram
 
 В базе хранится только хеш токена. Семья — это одно устройство: вход создаёт новую семью, refresh продолжает её. Повтор использованного токена означает, что токен есть у двух сторон, поэтому семья отзывается целиком. Окно 10 секунд не даёт принять за кражу две вкладки, обновившиеся одновременно. Подробно — [`apps/api/src/services/README.md`](../apps/api/src/services/README.md#tokenservicejs--refresh-токены-и-сессии).
 
+## Вебхуки GitHub App (фаза 10)
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub
+  participant S as smee.io / прокси
+  participant A as API
+  participant R as Redis
+  participant D as PostgreSQL
+  participant W as Воркер
+  G->>S: pull_request opened (подпись, X-GitHub-Delivery)
+  S->>A: POST /api/webhooks/github (те же заголовки и тело)
+  A->>A: HMAC-SHA256 тела, timingSafeEqual
+  alt подпись не совпала
+    A-->>S: 401 INVALID_SIGNATURE
+  end
+  A->>R: SET webhook:<delivery> NX EX 86400
+  alt доставка уже была
+    A-->>S: 200 { duplicate: true }
+  end
+  A->>D: репозиторий по githubRepoId / fullName
+  A->>D: Analysis { trigger: WEBHOOK, createdById: null }
+  A->>R: задача analyze-pr, LPUSH webhooks:recent
+  A-->>S: 202 { analysisId } за десятки мс
+  W->>G: PR, файлы, автор (токен установки)
+  W->>D: сигналы, скор, вердикт, DONE
+  W->>G: Check Run, conclusion: neutral (если включён)
+```
+
+Маршрут вебхука подключён раньше `express.json()`: подпись считается от исходных байтов. GitHub ждёт ответ не дольше 10 секунд, поэтому API только записывает анализ и ставит задачу, а GitHub и правила работают в воркере. Без очереди тот же конвейер запускается через `setImmediate` после ответа. Установка приложения связывает репозитории с пользователем через подписанный `state` в Setup URL: этот переход делает браузер, и access-токена в нём нет. Подробно — [`apps/api/src/services/README.md`](../apps/api/src/services/README.md#webhookservicejs) и [`docs/github-app.md`](github-app.md).
+
 ## Слои API
 
 Запрос проходит слои строго сверху вниз, и каждый слой знает только о нижнем:

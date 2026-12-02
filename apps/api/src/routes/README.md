@@ -124,3 +124,33 @@
 Без авторизации: `GET /api/demo/analyses` — 6 эталонов, `GET /api/demo/analyses/:id` — отчёт эталона или 404.
 
 `POST /api/auth/demo-login` объявлен в `auth.routes.js` за `requireFlag("DEMO_MODE")` и `loginLimiter`. При выключенном флаге маршрут отвечает 404 `FEATURE_DISABLED`, при включённом выдаёт токен демо-аккаунта `maintainer@prism.local`.
+
+## Маршруты фазы 10: GitHub App
+
+Все три маршрута за флагом `GITHUB_APP`: при `false` — 404 `FEATURE_DISABLED`.
+
+### webhooks.routes.js + webhooks.controller.js
+
+| Маршрут                     | Цепочка                                  | Ответ                                                        |
+| --------------------------- | ---------------------------------------- | ------------------------------------------------------------ |
+| `POST /api/webhooks/github` | `requireFlag` → `webhookRaw` → `receive` | 202 `{ analysisId }`, 200, 400, 401 `INVALID_SIGNATURE`, 503 |
+
+Роутер монтируется в `app.js` отдельно, как `app.use("/api", webhooksRoutes)`, и **раньше** `express.json()` (см. `middleware/README.md`). Лимит `apiLimiter` на него не действует: GitHub шлёт доставки с небольшого набора адресов, и при пачке событий общий лимит на IP отрезал бы настоящие вебхуки. Защита здесь — подпись.
+
+`receive` идёт строго по порядку:
+
+1. Тело должно быть `Buffer` (`Content-Type: application/json`), иначе 400.
+2. `verifySignature` от сырых байтов. Неверно, нет заголовка или на сервере нет секрета — 401 `INVALID_SIGNATURE` и запись в журнал доставок. Подпись проверяется **до** проверки остальных заголовков и разбора JSON: неподписанный запрос не должен узнать о сервере ничего, кроме 401.
+3. Нет `X-GitHub-Delivery` или `X-GitHub-Event` — 400.
+4. `JSON.parse`; битый JSON — 400 `INVALID_JSON`.
+5. `claimDelivery`: повтор — 200 `{ duplicate: true }`.
+6. `handleEvent` и ответ с его статусом. Если обработчик бросил ошибку, `releaseDelivery` снимает отметку, чтобы GitHub мог переотправить доставку, и ошибка уходит в `errorHandler`.
+
+### github.routes.js + github.controller.js
+
+| Маршрут                       | Доступ     | Ответ                                 |
+| ----------------------------- | ---------- | ------------------------------------- |
+| `GET /api/github/install-url` | user       | 200 `{ url }` со state на 10 минут    |
+| `GET /api/github/callback`    | без токена | 302 на `APP_URL/app/repositories?...` |
+
+Callback — переход браузера с GitHub, поэтому `requireAuth` на нём нет: пользователь определяется по подписанному `state`. Параметры `installation_id`, `setup_action`, `state` проверяет `githubCallbackQuery`; нечисловой `installation_id` даёт 400, а все остальные проблемы (неверный state, установка ждёт одобрения) — редирект с кодом в адресе, чтобы человек вернулся в кабинет, а не смотрел на JSON с ошибкой.

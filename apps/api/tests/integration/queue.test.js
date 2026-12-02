@@ -20,10 +20,19 @@ import {
 import { processMaintenanceJob, registerSchedules } from "../../src/queue/scheduler.js"
 import { analysisChannel, subscribe } from "../../src/realtime/hub.js"
 import { consumeTicket, issueTicket } from "../../src/realtime/stream-tickets.js"
+import {
+  claimDelivery,
+  listRecentDeliveries,
+  logDelivery,
+  RECENT_LIMIT,
+  releaseDelivery,
+  resetWebhookMemory
+} from "../../src/services/webhook.service.js"
 import { badGateway, HttpError, notFound } from "../../src/utils/HttpError.js"
 import { api } from "../helpers/api.js"
 import { authHeader, loginAs } from "../helpers/auth.js"
 import { createAnalysis, createRepository, createUser } from "../helpers/factories.js"
+import { sendWebhook, WEBHOOK_SECRET, webhookFixture } from "../helpers/webhooks.js"
 
 const TEST_REDIS_URL = process.env.REDIS_URL_TEST ?? "redis://localhost:6379/15"
 const PR_URL = "https://github.com/openfield/tinyparse/pull/421"
@@ -303,6 +312,55 @@ describe.skipIf(!available)("очередь BullMQ на настоящем Redis
       expect.arrayContaining([expect.objectContaining({ key: "retention", pattern: "0 3 * * *" })])
     )
     await expect(processMaintenanceJob({ name: "unknown" })).rejects.toThrow("Неизвестная")
+  })
+
+  it("вебхук: доставки в Redis с TTL суток, журнал webhooks:recent, анализ через очередь", async () => {
+    const redis = getRedis()
+    await redis.del("webhooks:recent", "webhook:redis-delivery-1")
+    flags.githubApp = true
+    env.GITHUB_WEBHOOK_SECRET = WEBHOOK_SECRET
+    try {
+      const user = await createUser()
+      await createRepository(user, {
+        owner: "openfield",
+        name: "tinyparse",
+        githubRepoId: 812345601
+      })
+      startWorker()
+      const payload = webhookFixture("pull_request.opened")
+      const first = await sendWebhook("pull_request", payload, {
+        deliveryId: "redis-delivery-1"
+      }).expect(202)
+      const ttl = await redis.ttl("webhook:redis-delivery-1")
+      expect(ttl).toBeGreaterThan(86000)
+      expect(ttl).toBeLessThanOrEqual(86400)
+      resetWebhookMemory()
+      const again = await sendWebhook("pull_request", payload, {
+        deliveryId: "redis-delivery-1"
+      }).expect(200)
+      expect(again.body).toEqual({ duplicate: true })
+      await waitForAnalysis(first.body.analysisId, ["DONE"])
+      const recent = await listRecentDeliveries()
+      expect(recent.slice(0, 2).map((row) => row.result)).toEqual(["duplicate", "queued"])
+      expect(await redis.llen("webhooks:recent")).toBe(2)
+      for (let index = 0; index < RECENT_LIMIT + 5; index += 1) {
+        await logDelivery({
+          deliveryId: `bulk-${index}`,
+          event: "ping",
+          result: "ping",
+          status: 200
+        })
+      }
+      expect(await redis.llen("webhooks:recent")).toBe(RECENT_LIMIT)
+      expect(await claimDelivery("redis-delivery-2")).toBe(true)
+      await releaseDelivery("redis-delivery-2")
+      expect(await redis.exists("webhook:redis-delivery-2")).toBe(0)
+    } finally {
+      flags.githubApp = false
+      env.GITHUB_WEBHOOK_SECRET = undefined
+      resetWebhookMemory()
+      await redis.del("webhooks:recent", "webhook:redis-delivery-1")
+    }
   })
 
   it("готовность: очередь включена и Redis жив → /api/ready 200", async () => {

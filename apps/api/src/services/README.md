@@ -20,6 +20,9 @@
 | `repository.service.js`      | Репозитории и их пороги                                         | 7                                           |
 | `stats.service.js`           | Сводка за период и точность правил                              | 7 (тренды и кэш — 11)                       |
 | `demo.service.js`            | Публичные эталонные отчёты                                      | 7                                           |
+| `webhook.service.js`         | События GitHub: PR, установка, журнал доставок, дедупликация    | 10                                          |
+| `github-install.service.js`  | Ссылка на установку App, state, возврат с GitHub                | 10                                          |
+| `checkrun.service.js`        | Нейтральный Check Run с итогом анализа                          | 10                                          |
 
 ## system.service.js
 
@@ -150,7 +153,7 @@ Access-токен живёт 15 минут и проверяется без ба
 | `ANALYZING` | статус доверия автора, включённые правила, `runEngine`, `computeScore`, `finalizeVerdict` с порогами репозитория                                                    |
 | `SAVING`    | одна транзакция: удалить прежние сигналы, записать новые, обновить скор, вердикт, баллы категорий, метрики, следы агентов, версию движка, хеш правил                |
 | `LLM`       | только если LLM включён и провайдер есть: `requestLlmOpinion`                                                                                                       |
-| `DONE`      | `status = DONE`, `finishedAt`, `durationMs`                                                                                                                         |
+| `DONE`      | `status = DONE`, `finishedAt`, `durationMs`; затем `publishCheckRun` (фаза 10), который никогда не бросает исключение                                               |
 
 Старые сигналы удаляются внутри той же транзакции, поэтому перезапуск безопасен: отчёт никогда не содержит смесь старых и новых сигналов.
 
@@ -169,6 +172,7 @@ Access-токен живёт 15 минут и проверяется без ба
   4. Анализ создаётся с нормализованной ссылкой; `createdById` берётся из токена, а не из тела.
   5. Повтор того же коммита ловит уникальный индекс (Prisma `P2002`), сервис превращает его в 409 `ANALYSIS_EXISTS` с `analysisId` существующего анализа — интерфейс сразу откроет его.
   6. Без очереди: конвейер, затем полный отчёт со статусом `DONE`. С очередью: `enqueueAnalysis` и сразу отчёт со статусом `QUEUED` (пустые сигналы, `notTriggered: []`), плюс событие `analysis.created` во входящие. Если Redis лежит, проверка делается ещё до запроса к GitHub и даёт `503 QUEUE_UNAVAILABLE`; если постановка упала уже после создания записи, запись удаляется, чтобы не оставлять вечный `QUEUED`.
+- `createFromWebhook(pull, repository, { requestId })` — автоанализ по вебхуку (фаза 10). Данные анализа собирает та же функция `analysisData`, что и у `createManual`, но `createdById = null`, `trigger = WEBHOOK`, а PR не запрашивается у GitHub: всё нужное уже есть в теле вебхука. Сначала `assertQueueReady()`: очередь включена, а Redis лежит — 503 ещё до записи в базу, и GitHub сможет переотправить доставку. Повтор коммита (`P2002`) превращается не в 409, а в `{ duplicate: true, analysisId }` — вебхуку нужен ответ 200. С очередью анализ ставится в неё (`enqueueCreated`, событие во входящие владельцу репозитория); без очереди — `setImmediate` и конвейер в фоне того же процесса: ответ GitHub уходит сразу, а GitHub ждёт не дольше 10 секунд. Этот режим не переживёт перезапуск процесса, но для демо без Redis достаточно.
 - `decide(user, id, { decision, notes })` — только по завершённому анализу (иначе 409 `ANALYSIS_NOT_READY`). Автор и время решения записываются вместе с аудитом в одной транзакции.
 - `removeAnalysis` — аудит и удаление; сигналы удаляются каскадом.
 - `rerun` — 409, если анализ уже в очереди или выполняется. Иначе в одной транзакции удаляются сигналы, сбрасываются скор, вердикт, мнение LLM и ошибка, пишется аудит, и тот же коммит прогоняется заново на **текущих** весах правил. Без очереди — синхронно, ответ 202 с отчётом; с очередью — постановка и 202 `{ id, status: "QUEUED" }`. Если постановка не удалась, анализ помечается `FAILED` с кодом `QUEUE_UNAVAILABLE`, а не висит в очереди.
@@ -202,6 +206,59 @@ Access-токен живёт 15 минут и проверяется без ба
 - `createRepository` проверяет репозиторий через клиент GitHub (`getRepo`), чтобы в базу не попала опечатка. Дубль ищется без учёта регистра и даёт 409.
 - `updateRepository` проверяет условие REVIEW < SLOP **с учётом сохранённых значений**. Запрос `{ slopThreshold: 20 }` при сохранённом REVIEW 30 отклоняется, хотя по отдельности оба числа допустимы. В аудит пишутся настройки до и после.
 - `removeRepository` (только admin) отвечает 409 `REPOSITORY_HAS_ANALYSES`, если есть анализы: удаление истории решений должно быть осознанным.
+
+Функции GitHub App (фаза 10):
+
+- `findForWebhook(githubRepoId, fullName)` ищет репозиторий сначала по числовому id GitHub, затем по `fullName` без учёта регистра. Id не меняется при переименовании репозитория, а `fullName` нужен для репозиториев, добавленных вручную до установки App: у них id ещё не записан.
+- `upsertFromInstallation(installationId, repos, userId, { source, requestId })` в одной транзакции создаёт или обновляет репозитории установки: `githubRepoId`, `fullName`, `owner`, `name`, `defaultBranch`, `installationId`. Владелец (`addedById`) ставится, только если его ещё нет: установка не отбирает репозиторий у того, кто добавил его раньше. При новой привязке автоанализ снова включается, потому что `detachInstallation` его выключал. В аудит пишется `github.installation` с id установки, источником (`webhook` или `callback`) и списком репозиториев. Вебхук вызывает функцию без пользователя (`actorId = null`), callback — с пользователем из state.
+- `detachInstallation(installationId, githubRepoIds?)` обнуляет `installationId` и выключает `autoAnalyze` у всех репозиториев установки или только у перечисленных. Анализы не удаляются: история решений мейнтейнера остаётся.
+
+## webhook.service.js
+
+Обработка доставок, которые уже прошли проверку подписи в контроллере.
+
+**Дедупликация.** `claimDelivery(deliveryId)` делает `SET webhook:<id> 1 EX 86400 NX` в Redis: ответ `OK` значит, что доставка новая. GitHub при повторной отправке (**Redeliver** или автоматический повтор после таймаута) сохраняет `X-GitHub-Delivery`, поэтому повтор отвечает 200 `{ duplicate: true }` и ничего не делает. Без Redis или при его ошибке используется `Map` в памяти на 1000 последних доставок: `Map` хранит порядок вставки, поэтому самый старый ключ — первый, и он удаляется при переполнении. Если обработка упала (например, 503 из-за недоступной очереди), контроллер вызывает `releaseDelivery`, чтобы повтор от GitHub не посчитался дублем.
+
+**Журнал.** `logDelivery(entry)` пишет `{ deliveryId, event, action, repo, result, status, at }` в лог процесса и в Redis-список `webhooks:recent` (`LPUSH` и `LTRIM 0 49` в одной транзакции `MULTI`), а без Redis — в массив в памяти. `listRecentDeliveries()` читает 50 последних; его покажет страница «Система» (фаза 12). В журнал попадают и отклонённые доставки: `invalid_signature` и `duplicate`.
+
+**События.** `handleEvent({ event, deliveryId, payload, requestId })` выбирает обработчик по `X-GitHub-Event` и возвращает `{ status, result, body }`:
+
+| Событие                                                        | Что делает                                                                                        | Ответ                                                       |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `pull_request` opened, reopened, synchronize, ready_for_review | черновик, неподключённый репозиторий, выключенный автоанализ — пропуск; иначе `createFromWebhook` | 202 `{ analysisId }`, 200 `{ duplicate }` или `{ ignored }` |
+| `pull_request` другие действия (closed, edited…)               | ничего                                                                                            | 200 `{ ignored: "action_closed" }`                          |
+| `installation` created, new_permissions_accepted               | `upsertFromInstallation` по `payload.repositories`                                                | 200 `{ linked }`                                            |
+| `installation` deleted, suspend                                | `detachInstallation` всех репозиториев установки                                                  | 200 `{ unlinked }`                                          |
+| `installation_repositories` added / removed                    | привязка `repositories_added`, отвязка `repositories_removed`                                     | 200 `{ linked, unlinked }`                                  |
+| `ping`                                                         | ничего                                                                                            | 200 `{ pong: true, hookId }`                                |
+| любое другое                                                   | ничего                                                                                            | 200 `{ ignored: "event_<имя>" }`                            |
+
+Причины пропуска — машинные коды (`draft`, `repository_not_connected`, `auto_analyze_disabled`, `malformed_payload`): их видно в журнале доставок, и по ним легко понять, почему PR не проанализирован. Неизвестные события отвечают 200, а не 4xx: GitHub считает 4xx сбоем доставки и показывает приложение как неисправное.
+
+## github-install.service.js
+
+Установка App и привязка к пользователю PRism. Сложность в том, что возврат с GitHub — переход браузера на Setup URL, и access-токена в нём нет.
+
+- `signInstallState(userId)` подписывает JWT `{ sub, nonce, purpose: "install" }` на 10 минут тем же `JWT_SECRET`, но с аудиторией `prism:install`. Access-токены проверяются с другой аудиторией, поэтому state нельзя выдать за access, а access — за state (это проверяет тест). `nonce` делает каждую ссылку уникальной.
+- `verifyInstallState(state)` проверяет подпись, алгоритм HS256, срок, аудиторию и `purpose`; при любой ошибке — `null`, без исключения.
+- `buildInstallUrl(user)` → `{ url: "https://github.com/apps/<slug>/installations/new?state=..." }`.
+- `handleCallback(query, { listRepos })` всегда возвращает адрес для редиректа 302, а не ошибку: пользователь в браузере должен попасть обратно в кабинет и увидеть понятное сообщение.
+  1. Неверный state или удалённый пользователь → `APP_URL/app/repositories?install=error&code=INVALID_STATE`.
+  2. `setup_action=request` (участник организации попросил владельца одобрить установку) → `?install=requested`.
+  3. Нет `installation_id` → `?install=error&code=NO_INSTALLATION`.
+  4. `listInstallationRepos` → `upsertFromInstallation(..., userId, { source: "callback" })`. Если GitHub недоступен или ключ App не настроен, список пуст, но возврат не ломается: репозитории всё равно придут вебхуком `installation.created`.
+  5. Репозиториям установки без владельца назначается этот пользователь: вебхук обычно приходит раньше, чем браузер вернётся, и создаёт репозитории без `addedById`.
+  6. `?installed=<число репозиториев установки>`.
+
+`listRepos` передаётся параметром, чтобы тесты подменяли GitHub без сети.
+
+## checkrun.service.js
+
+Нейтральный Check Run на вкладке **Checks** пул-реквеста (F-12, ADR 0003).
+
+- `buildCheckRunPayload(analysis)` — `name: "PRism"`, `head_sha`, `status: "completed"`, `conclusion: "neutral"`, `details_url` на отчёт, `external_id` = id анализа, заголовок `PRism: SLOP · 66/100` и markdown-сводка: скор и вердикт, три главных сигнала по убыванию баллов с доказательствами, ссылки на отчёт и на каталог правил, фраза, что решение принимает мейнтейнер. Значение `conclusion` — константа `CHECK_CONCLUSION`; `failure` и `action_required` не используются нигде, это проверяет тест.
+- `publishCheckRun(analysisId, { getOctokit })` вызывается конвейером после `DONE`. Ничего не делает, если выключен флаг `CHECK_RUNS` (он требует и `GITHUB_APP`), у репозитория `checkRunEnabled = false`, нет `installationId`, анализ не `DONE` или ключ App не настроен. Первый раз — `checks.create` и сохранение `checkRunId`; при перезапуске анализа — `checks.update` того же Check Run, без `head_sha` (GitHub не даёт его менять). Мнение LLM считается внутри конвейера до `DONE`, поэтому Check Run всегда показывает итоговый скор.
+- Любая ошибка GitHub (нет права Checks, лимит, сеть) пишется в лог как предупреждение, функция возвращает `null`. Анализ уже сохранён и не должен падать из-за необязательной витрины.
 
 ## stats.service.js
 

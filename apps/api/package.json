@@ -16,7 +16,8 @@
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force",
     "openapi": "node scripts/generate-openapi.js",
-    "fixtures:record": "node --env-file-if-exists=.env scripts/record-fixtures.js"
+    "fixtures:record": "node --env-file-if-exists=.env scripts/record-fixtures.js",
+    "webhooks": "node --env-file-if-exists=.env scripts/webhooks.js"
   },
   "prisma": {
     "seed": "node prisma/seed/index.js"

@@ -8,6 +8,7 @@ import { prisma } from "../config/prisma.js"
 import { ENGINE_VERSION } from "../config/version.js"
 import { getGithubClient } from "../integrations/github/client.js"
 import { HttpError } from "../utils/HttpError.js"
+import { publishCheckRun } from "./checkrun.service.js"
 import { getLlmProvider, requestLlmOpinion } from "./llm.service.js"
 import { getEnabledRules, rulesHash } from "./rule.service.js"
 import { getTrustStatus } from "./trust.service.js"
@@ -115,6 +116,7 @@ async function analyze(analysis, options) {
     finishedAt,
     durationMs: finishedAt.getTime() - startedAt.getTime()
   })
+  await publishCheckRun(analysis.id)
 }
 
 export async function runAnalysisPipeline(analysisId, options = {}) {

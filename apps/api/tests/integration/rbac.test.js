@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import app from "../../src/app.js"
 import { api, checkedResponses } from "../helpers/api.js"
 import { authHeader, loginAs } from "../helpers/auth.js"
+import { flags } from "../../src/config/flags.js"
 import { prisma } from "../../src/config/prisma.js"
 import { createAdmin, createAnalysis, createRepository, createUser } from "../helpers/factories.js"
 
@@ -159,5 +160,22 @@ describe("passwordHash", () => {
       .send({ email: "fresh@test.local", name: "Fresh User", password: "Fresh12345" })
       .expect(201)
     expect(checkedResponses.count - before).toBe(3)
+  })
+})
+
+describe("RBAC: GitHub App", () => {
+  it("GET /api/github/install-url: гость → 401, user → 200; callback и вебхук публичные по токену", async () => {
+    flags.githubApp = true
+    try {
+      const guest = await api().get("/api/github/install-url")
+      expect(guest.status).toBe(401)
+      expect(guest.body.error.code).toBe("UNAUTHORIZED")
+      const { user } = await tokens()
+      await api().get("/api/github/install-url").set(user).expect(200)
+      const callback = await api().get("/api/github/callback?state=x")
+      expect(callback.status).toBe(302)
+    } finally {
+      flags.githubApp = false
+    }
   })
 })

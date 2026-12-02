@@ -1,0 +1,34 @@
+{
+  "action": "deleted",
+  "installation": {
+    "id": 58123401,
+    "node_id": "MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9uNTgxMjM0MDE=",
+    "account": {
+      "login": "openfield",
+      "id": 9100001,
+      "type": "Organization"
+    }
+  },
+  "repositories": [
+    {
+      "id": 812345601,
+      "node_id": "R_812345601",
+      "name": "tinyparse",
+      "full_name": "openfield/tinyparse",
+      "private": false
+    },
+    {
+      "id": 812345602,
+      "node_id": "R_812345602",
+      "name": "kvcache",
+      "full_name": "openfield/kvcache",
+      "private": false
+    }
+  ],
+  "requester": null,
+  "sender": {
+    "login": "openfield-maintainer",
+    "id": 9120001,
+    "type": "User"
+  }
+}

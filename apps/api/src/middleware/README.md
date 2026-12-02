@@ -17,8 +17,10 @@ Middleware — функция `(req, res, next)`, которая стоит ме
 ## Порядок в app.js
 
 ```
-requestId → pino-http → helmet → cors → express.json → cookieParser → /api роуты → /api/docs → notFound → errorHandler
+requestId → pino-http → helmet → cors → /api/webhooks/github (express.raw) → express.json → cookieParser → /api роуты → /api/docs → notFound → errorHandler
 ```
+
+Вебхук подключён **до** `express.json()`: иначе JSON-парсер прочитал бы поток тела раньше, и подпись пришлось бы считать от повторно сериализованного объекта, а она считается от исходных байтов.
 
 Порядок важен: `requestId` стоит первым, чтобы ID был в каждой строке лога; `notFound` и `errorHandler` — последними, чтобы ловить всё, что не обработали раньше.
 
@@ -122,3 +124,9 @@ router.post("/webhooks/github", requireFlag("GITHUB_APP"), controller.receive)
 | `apiLimiter`      | 15 мин | 600   | IP; кроме `/health` и `/ready`                                                                                                 |
 
 IP проходит через `ipKeyGenerator`: IPv6-адреса группируются по подсети /56, иначе одна машина обходила бы лимит, меняя адрес внутри своей подсети. Превышение лимита даёт 429 `RATE_LIMITED` и заголовок `Retry-After` с числом секунд до сброса (`standardHeaders: "draft-7"` добавляет и заголовки `RateLimit-*`). `resetRateLimits()` обнуляет все счётчики, тесты вызывают его после каждого теста.
+
+## webhookRaw.js
+
+`express.raw({ type: "application/json", limit: "5mb" })` кладёт в `req.body` тело запроса как `Buffer`, не разбирая его. Подпись GitHub — это HMAC-SHA256 от точных байтов тела; если разобрать JSON и собрать заново, порядок ключей, пробелы или экранирование символов могут измениться, и подпись не сойдётся даже у настоящей доставки. JSON разбирается в контроллере уже после проверки подписи.
+
+Лимит 5 МБ больше общего лимита JSON в 1 МБ: GitHub ограничивает тело вебхука 25 МБ, но события, которые слушает PRism (`pull_request`, `installation`), весят десятки килобайт. Запрос с другим `Content-Type` оставляет `req.body` пустым, и контроллер отвечает 400.

@@ -1,6 +1,6 @@
 # Справочник REST API PRism
 
-Документ описывает эндпоинты контрольной точки M1 (фаза 7), живого статуса (фаза 8) и сессий (фаза 9). Эндпоинты следующих фаз (симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) дописываются в фазе 17.
+Документ описывает эндпоинты контрольной точки M1 (фаза 7), живого статуса (фаза 8), сессий (фаза 9) и GitHub App с вебхуками (фаза 10). Эндпоинты следующих фаз (симулятор, тренды, профиль автора, поиск, аудит, состояние системы, метрики) дописываются в фазе 17.
 
 Интерактивная версия с теми же схемами — Swagger UI: `http://localhost:3000/api/docs`, JSON — `http://localhost:3000/api/docs.json`. Примеры ответов ниже сняты с настоящего API в режиме фикстур.
 
@@ -792,3 +792,84 @@ curl -X PATCH http://localhost:3000/api/rules/2 \
 Полный отчёт эталона без данных о людях: `createdBy`, `decidedBy` и `notes` равны `null`.
 
 - **Доступ:** guest. **Ошибки:** 400, 404 `NOT_FOUND` (анализ не эталонный или не существует).
+
+## GitHub App
+
+Три эндпоинта за флагом `GITHUB_APP`: при `false` каждый отвечает 404 `FEATURE_DISABLED`. Как создать приложение и получить живые вебхуки — [`docs/github-app.md`](github-app.md). Примеры ниже сняты с API, запущенного с `GITHUB_APP=true` в режиме фикстур.
+
+### GET /github/install-url
+
+Ссылка на установку приложения. `state` — JWT на 10 минут с id пользователя, `purpose: "install"` и аудиторией `prism:install`; по нему callback узнает, кому привязать репозитории.
+
+- **Доступ:** user. **Флаг:** `GITHUB_APP`.
+
+```bash
+curl http://localhost:3000/api/github/install-url -H "Authorization: Bearer $TOKEN"
+```
+
+- **Ответ 200:**
+
+```json
+{ "url": "https://github.com/apps/prism-local-check/installations/new?state=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJwdXJwb3NlIjoiaW5zdGFsbCIs..." }
+```
+
+- **Ошибки:** 401, 404 `FEATURE_DISABLED`.
+
+### GET /github/callback
+
+Setup URL приложения: сюда GitHub перенаправляет **браузер** после установки или изменения установки. Токена в запросе нет, пользователь определяется по `state`. Ответ — всегда редирект в кабинет, кроме нечислового `installation_id`.
+
+- **Доступ:** guest (проверяется `state`). **Флаг:** `GITHUB_APP`.
+- **Query:** `installation_id` (число), `setup_action` (`install`, `update`, `request`), `state`.
+- **Ответ 302**, заголовок `Location`:
+
+| Ситуация | Location |
+|---|---|
+| Успех: репозитории установки привязаны, аудит `github.installation` | `APP_URL/app/repositories?installed=2` |
+| `state` неверный, истёк, чужой или пользователь удалён | `APP_URL/app/repositories?install=error&code=INVALID_STATE` |
+| `setup_action=request`: установка ждёт одобрения владельца организации | `APP_URL/app/repositories?install=requested` |
+| Нет `installation_id` | `APP_URL/app/repositories?install=error&code=NO_INSTALLATION` |
+
+```bash
+curl -i "http://localhost:3000/api/github/callback?installation_id=1&state=garbage"
+# HTTP/1.1 302 Found
+# Location: http://localhost:5173/app/repositories?install=error&code=INVALID_STATE
+```
+
+- **Ошибки:** 400 `VALIDATION_ERROR` (нечисловой `installation_id`), 404 `FEATURE_DISABLED`.
+
+### POST /webhooks/github
+
+Приём доставок GitHub. Тело читается сырыми байтами, подпись `X-Hub-Signature-256` (HMAC-SHA256 тела с `GITHUB_WEBHOOK_SECRET`) проверяется до разбора JSON и до проверки остальных заголовков. Лимит запросов на IP сюда не действует, защита — подпись.
+
+- **Доступ:** GitHub (подпись). **Флаг:** `GITHUB_APP`.
+- **Заголовки:** `Content-Type: application/json`, `X-GitHub-Event`, `X-GitHub-Delivery`, `X-Hub-Signature-256: sha256=<hex>`.
+- **Ответы** (сняты с API; время — от отправки до ответа на локальной машине):
+
+| Запрос | Статус | Тело |
+|---|---|---|
+| Подделанная подпись | 401, 20 мс | `{ "error": { "code": "INVALID_SIGNATURE", "message": "Подпись вебхука не совпадает", "requestId": "16478a5a-..." } }` |
+| `ping` | 200, 7 мс | `{ "pong": true, "hookId": 4242 }` |
+| `pull_request` `opened`, репозиторий подключён | **202**, 79 мс | `{ "analysisId": 13 }` |
+| Тот же `X-GitHub-Delivery` ещё раз | 200, 4 мс | `{ "duplicate": true }` |
+| Новая доставка того же коммита | 200 | `{ "duplicate": true, "analysisId": 13 }` |
+| Репозиторий не подключён | 200 | `{ "ignored": "repository_not_connected" }` |
+| Автоанализ выключен / черновик / `closed` | 200 | `{ "ignored": "auto_analyze_disabled" }`, `"draft"`, `"action_closed"` |
+| `installation` `created` | 200 | `{ "linked": 1 }` |
+| `installation` `deleted` | 200 | `{ "unlinked": 2 }` |
+| `installation_repositories` | 200 | `{ "linked": 1, "unlinked": 0 }` |
+| Другое событие | 200 | `{ "ignored": "event_star" }` |
+
+Анализ из вебхука: `trigger: "WEBHOOK"`, `createdById: null`, виден владельцу репозитория и админам. Через секунду после 202 из примера выше: `{ "id": 13, "status": "DONE", "trigger": "WEBHOOK", "score": 41, "verdict": "REVIEW", "prKey": "openfield/tinyparse#421" }`.
+
+Подпись для своих проверок:
+
+```bash
+BODY='{"zen":"Keep it logically awesome.","hook_id":4242}'
+SIG="sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$GITHUB_WEBHOOK_SECRET" | cut -d' ' -f2)"
+curl -X POST http://localhost:3000/api/webhooks/github \
+  -H "Content-Type: application/json" -H "X-GitHub-Event: ping" \
+  -H "X-GitHub-Delivery: $(uuidgen)" -H "X-Hub-Signature-256: $SIG" -d "$BODY"
+```
+
+- **Ошибки:** 400 `VALIDATION_ERROR` (нет тела, не тот `Content-Type`, нет `X-GitHub-Event` или `X-GitHub-Delivery`), 400 `INVALID_JSON`, 401 `INVALID_SIGNATURE`, 404 `FEATURE_DISABLED`, 503 `QUEUE_UNAVAILABLE` (очередь включена, Redis лежит; доставка не помечается обработанной, GitHub может переотправить).

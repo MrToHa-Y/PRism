@@ -425,3 +425,51 @@
 - Фронтенду (фаза 13) понадобятся `credentials: "include"` и общий промис refresh, как описано в 2.19.
 
 **Дальше:** Фаза 10 — GitHub App, вебхуки, Check Run.
+
+## Фаза 10. GitHub App, вебхуки, Check Run — 2026-12-03
+
+**Сделано**
+
+- `integrations/github/webhook-verify.js`: `verifySignature` (HMAC-SHA256 от сырых байтов, `timingSafeEqual` с проверкой длины, без секрета — всегда `false`) и `signPayload` для тестов. `app.js` из фазы 3 подключён к делу: токен установки для клиента анализа, callback и Check Run.
+- `middleware/webhookRaw.js` (`express.raw`, 5 МБ); роутер вебхука смонтирован в `app.js` до `express.json()` и вне `apiLimiter`.
+- `webhooks.controller.js`: 400 без тела → подпись (401 `INVALID_SIGNATURE`) → заголовки → `INVALID_JSON` → дедупликация → `handleEvent`; при ошибке обработки отметка доставки снимается, чтобы GitHub мог переотправить.
+- `webhook.service.js`: `SET webhook:<id> NX EX 86400`, без Redis — `Map` на 1000 доставок; журнал `webhooks:recent` (`LPUSH` + `LTRIM 0 49`) и лог каждой доставки, включая подделки и повторы; обработчики `pull_request` (4 действия, пропуск черновиков, неподключённых репозиториев и `autoAnalyze=false` с машинной причиной), `installation`, `installation_repositories`, `ping`; неизвестные события → 200.
+- `analysis.service.createFromWebhook`: `trigger WEBHOOK`, `createdById null`, общий `analysisData` с ручным созданием; 503 до записи, если очередь включена, а Redis лежит; повтор коммита → `{ duplicate, analysisId }`; без очереди — `setImmediate`.
+- `repository.service`: `findForWebhook`, `upsertFromInstallation` (аудит `github.installation`, владелец не перезаписывается, автоанализ снова включается при новой привязке), `detachInstallation`.
+- `github-install.service.js` и `github.*`: `GET /github/install-url` (state — JWT на 10 минут с аудиторией `prism:install`), `GET /github/callback` — всегда 302 в кабинет с `installed=N`, `install=requested` или `install=error&code=…`.
+- `checkrun.service.js`: `buildCheckRunPayload` (только `neutral`, три главных сигнала, ссылки на отчёт и каталог) и `publishCheckRun` после DONE в конвейере; при перезапуске обновляет тот же Check Run; ошибки GitHub не роняют анализ.
+- `scripts/webhooks.js` + `npm run webhooks` (smee-client, понятная подсказка без `SMEE_URL`); 6 фикстур в `fixtures/webhooks/` на основе эталонных PR.
+- Shared: `schemas/github.js`. OpenAPI: 3 новых пути, тег «GitHub App»; всего 47 операций.
+- Тесты: `webhook-verify.test.js` (6), `webhooks.test.js` (23), `github-install.test.js` (11), `checkrun.service.test.js` (7), вебхук на настоящем Redis в `queue.test.js`, GitHub App в `rbac.test.js`.
+- `docs/github-app.md`: 10 шагов с точными значениями полей формы, команды PowerShell, проверка и таблица типичных ошибок. README: integrations/github, services, routes, middleware, tests, fixtures, shared, корневой; `docs/api.md` (раздел GitHub App с реальными ответами), `docs/architecture.md` (диаграмма пути вебхука). `secrets/` добавлен в `.gitignore`.
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| `npm test -w @prism/api` | 34 файла, 494 теста — зелёные; `@prism/shared` — 64 |
+| Покрытие analyzer, services, middleware ≥ 80% | 97,8% строк, 93,0% ветвей, 98,4% функций; `webhook.service` 96%, `github-install` и `checkrun` — 100% строк |
+| Подделанная подпись → 401 | Тесты (подделанная, отсутствующая, чужой секрет, тот же JSON с другими пробелами) и ручная проверка: 401 `INVALID_SIGNATURE` за 20 мс, запись `invalid_signature` в логе |
+| Повтор доставки → 200 duplicate | Тесты (память и настоящий Redis с TTL 86400) и ручная проверка: тот же `X-GitHub-Delivery` → 200 `{"duplicate":true}` за 4 мс; новая доставка того же коммита → `{"duplicate":true,"analysisId":13}` |
+| Ручной сценарий (отдельный экземпляр на порту 3996, `GITHUB_APP=true`, одноразовый тестовый ключ, `LLM_PROVIDER=cached`, Redis DB 14) | ping 200 → `pull_request.opened` 202 за 79 мс → анализ DONE, `trigger WEBHOOK`, 41 REVIEW → install-url 200 → callback с мусорным state → 302 `install=error&code=INVALID_STATE` |
+| `docs/github-app.md` за 20 минут | 10 шагов, все значения полей, проверка по логам API и smee; учтено, что Recent Deliveries показывает ответ smee.io, а не PRism |
+| `npm run lint`, `prettier --check .` | 0 ошибок |
+
+**Решения и отступления от ТЗ**
+
+- Неверный state в callback по ТЗ — «400 `INVALID_STATE` (редирект…)»: сделан именно редирект 302 с `code=INVALID_STATE` в адресе, потому что это переход браузера и человеку нужно вернуться в кабинет, а не увидеть JSON. 400 остаётся только для нечислового `installation_id`.
+- Подпись проверяется раньше заголовков `X-GitHub-Event` и `X-GitHub-Delivery`: неподписанный запрос получает только 401.
+- Вебхук не проходит через общий лимит запросов на IP: GitHub шлёт доставки с небольшого набора адресов, защита здесь — подпись.
+- Обработка `installation` дополнительно понимает `new_permissions_accepted` (привязка) и `suspend` (отвязка).
+- Callback назначает пользователя владельцем репозиториев установки без владельца: вебхук `installation.created` обычно приходит раньше браузера.
+- Отдельного шага «обновить Check Run после LLM» нет: мнение LLM считается внутри конвейера до DONE, поэтому единственная публикация после DONE уже содержит итоговый скор; rerun обновляет тот же Check Run. Когда в фазе 11 появится отдельная задача `llm-opinion` после DONE, она должна вызвать `publishCheckRun` после пересчёта.
+- Метрика `webhooks{result}` из 3.11.2 появится вместе с модулем Prometheus в фазе 12; поле `result` уже пишется в журнал и лог с теми же значениями.
+- smee-client пересобирает тело через `JSON.stringify`, а не пересылает исходные байты. Для компактного JSON GitHub это даёт те же байты; ограничение описано в `docs/github-app.md`.
+
+**Замечания**
+
+- GitHub App не создавался, `git push` не выполнялся: это делает человек по `docs/github-app.md`.
+- После ручной проверки удалены анализ из вебхука и refresh-токен входа админа в dev-базе, очищена Redis DB 14, удалён тестовый ключ, экземпляр на порту 3996 остановлен; процессы `npm run dev` не затрагивались.
+- Страница `/app/repositories`, на которую ведёт callback, появится в веб-кабинете (фаза 14); до этого результат виден в адресе.
+
+**Дальше:** Фаза 11 — второе мнение LLM: реальный провайдер (Gemini, только бесплатный тариф), задача `llm-opinion` в очереди, правило `LLM_DESC_MISMATCH`.

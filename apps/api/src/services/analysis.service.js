@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client"
 import { parsePrUrl } from "@prism/shared"
 import { flags } from "../config/flags.js"
+import { logger } from "../config/logger.js"
 import { prisma } from "../config/prisma.js"
 import { getGithubClient } from "../integrations/github/client.js"
 import { enqueueAnalysis, isQueueAvailable, queueUnavailable } from "../queue/queues.js"
@@ -186,6 +187,53 @@ async function analysisExists(repository, number, headSha) {
   ])
 }
 
+function analysisData(repository, prNumber, pull, { createdById, trigger }) {
+  return {
+    repositoryId: repository.id,
+    createdById,
+    prNumber,
+    prUrl: `https://github.com/${repository.fullName}/pull/${prNumber}`,
+    prKey: `${repository.fullName}#${prNumber}`,
+    title: pull.title ?? "",
+    authorLogin: pull.user?.login ?? "unknown",
+    authorAvatar: pull.user?.avatar_url ?? null,
+    headSha: pull.head.sha,
+    headRef: pull.head?.ref ?? null,
+    baseRef: pull.base?.ref ?? null,
+    trigger,
+    llmStatus: initialLlmStatus()
+  }
+}
+
+export async function createFromWebhook(pull, repository, options = {}) {
+  assertQueueReady()
+  let analysis
+  try {
+    analysis = await prisma.analysis.create({
+      data: analysisData(repository, pull.number, pull, { createdById: null, trigger: "WEBHOOK" })
+    })
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const existing = await analysisExists(repository, pull.number, pull.head.sha)
+      return { duplicate: true, analysisId: existing.details[0].analysisId }
+    }
+    throw error
+  }
+  if (flags.queue) {
+    await enqueueCreated(analysis, options.requestId)
+  } else {
+    setImmediate(() => {
+      runAnalysisPipeline(analysis.id, {
+        client: options.client,
+        requestId: options.requestId
+      }).catch((error) =>
+        logger.error({ err: error, analysisId: analysis.id }, "Фоновый анализ не выполнен")
+      )
+    })
+  }
+  return { analysisId: analysis.id }
+}
+
 export async function createManual(user, { prUrl }, options = {}) {
   const parsed = parsePrUrl(prUrl)
   if (!parsed) {
@@ -200,21 +248,10 @@ export async function createManual(user, { prUrl }, options = {}) {
   let analysis
   try {
     analysis = await prisma.analysis.create({
-      data: {
-        repositoryId: repository.id,
+      data: analysisData(repository, parsed.number, pull, {
         createdById: user.id,
-        prNumber: parsed.number,
-        prUrl: `https://github.com/${repository.fullName}/pull/${parsed.number}`,
-        prKey: `${repository.fullName}#${parsed.number}`,
-        title: pull.title ?? "",
-        authorLogin: pull.user?.login ?? "unknown",
-        authorAvatar: pull.user?.avatar_url ?? null,
-        headSha: pull.head.sha,
-        headRef: pull.head?.ref ?? null,
-        baseRef: pull.base?.ref ?? null,
-        trigger: options.trigger ?? "MANUAL",
-        llmStatus: initialLlmStatus()
-      }
+        trigger: options.trigger ?? "MANUAL"
+      })
     })
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

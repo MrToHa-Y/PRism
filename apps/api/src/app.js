@@ -10,6 +10,7 @@ import { errorHandler } from "./middleware/errorHandler.js"
 import { notFound } from "./middleware/notFound.js"
 import { requestId } from "./middleware/requestId.js"
 import { createRouter } from "./routes/index.js"
+import { webhooksRoutes } from "./routes/webhooks.routes.js"
 
 const httpLogSerializers = {
   req: (req) => ({ id: req.id, method: req.method, url: req.url }),
@@ -42,6 +43,7 @@ export function createApp() {
   )
   app.use(helmet(helmetOptions))
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }))
+  app.use("/api", webhooksRoutes)
   app.use(express.json({ limit: "1mb" }))
   app.use(cookieParser())
   app.use("/api", createRouter())

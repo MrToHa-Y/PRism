@@ -23,6 +23,7 @@ import swaggerUi from "swagger-ui-express"
 import { APP_VERSION } from "../config/version.js"
 import { bearer, body, errors, json } from "./helpers.js"
 import { registerAnalysesPaths, registerStreamPaths } from "./paths/analyses.js"
+import { registerGithubPaths } from "./paths/github.js"
 import {
   registerDemoPaths,
   registerRulesPaths,
@@ -49,7 +50,8 @@ const TAGS = [
   { name: "Правила", description: "Открытый каталог правил и настройка весов" },
   { name: "Доверие", description: "Списки VOUCHED и DENOUNCED (admin)" },
   { name: "Статистика", description: "Сводка по анализам и точность правил" },
-  { name: "Демо", description: "Эталонные отчёты без входа" }
+  { name: "Демо", description: "Эталонные отчёты без входа" },
+  { name: "GitHub App", description: "Установка приложения и приём вебхуков (GITHUB_APP=true)" }
 ]
 
 const usersListResponse = paginated(userAdminItem, "UsersListResponse")
@@ -289,6 +291,7 @@ export function buildOpenApiDocument() {
   registerTrustPaths(registry)
   registerStatsPaths(registry)
   registerDemoPaths(registry)
+  registerGithubPaths(registry)
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: "3.1.0",
     info: { title: "PRism API", version: APP_VERSION, description: DESCRIPTION },

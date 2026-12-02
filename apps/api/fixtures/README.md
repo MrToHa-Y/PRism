@@ -25,4 +25,17 @@
 
 `cached-opinions.json` — сохранённые ответы LLM для демо без интернета и для тестов. Ключ — `headSha` пул-реквеста, значение — `{ prKey, claimsMatchDiff, confidence, reasons[] }`. Для #421 (`confidence: 0.53` → 8 баллов) и #427 (`0.33` → 5 баллов) LLM отвечает, что описание не соответствует диффу; для остальных четырёх — что соответствует. Эти ответы не получены от настоящей модели: они составлены вручную под таблицу 3.17.1, чтобы тесты не тратили бесплатный лимит Gemini.
 
-Папка `webhooks/` появится в фазе вебхуков.
+## webhooks/
+
+Тела вебхуков GitHub App в том виде, в каком их присылает GitHub: компактный JSON, поля события, `repository`, `installation`, `sender`. Используются в `tests/integration/webhooks.test.js` и `github-install.test.js`; подпись тесты считают сами (`tests/helpers/webhooks.js`), поэтому файлы можно править без пересчёта.
+
+| Файл | Событие | Что внутри |
+|---|---|---|
+| `pull_request.opened.json` | `pull_request`, `opened` | PR `openfield/tinyparse#421` из `github/pr-03-ai-assisted`: тот же `head.sha`, автор и описание. Поэтому анализ по вебхуку в режиме фикстур даёт ровно REVIEW, 41 |
+| `pull_request.synchronize.json` | `pull_request`, `synchronize` | PR #425 из `pr-04-slop-readme`, с полями `before` и `after` |
+| `installation.created.json` | `installation`, `created` | Установка `58123401` на аккаунт `openfield` с доступом к `tinyparse`, права и события как в `docs/github-app.md` |
+| `installation_repositories.added.json` | `installation_repositories`, `added` | Добавлен `openfield/kvcache` |
+| `installation_repositories.removed.json` | `installation_repositories`, `removed` | Убран `openfield/kvcache` |
+| `installation.deleted.json` | `installation`, `deleted` | Установка удалена |
+
+Id репозиториев (`812345601`, `812345602`) совпадают с `github/index.json`, поэтому вебхук находит репозиторий так же, как реальный, — по `githubRepoId`. Файлы собраны из `github/*/pull.json`, а не записаны с GitHub: репозитории вымышленные.

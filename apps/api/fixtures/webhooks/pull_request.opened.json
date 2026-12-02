@@ -1,0 +1,69 @@
+{
+  "action": "opened",
+  "number": 421,
+  "pull_request": {
+    "url": "https://api.github.com/repos/openfield/tinyparse/pulls/421",
+    "id": 2100000421,
+    "html_url": "https://github.com/openfield/tinyparse/pull/421",
+    "number": 421,
+    "state": "open",
+    "draft": false,
+    "title": "Refactor error messages for consistency",
+    "user": {
+      "login": "tchen"
+    },
+    "body": "Closes #415\n\n## Overview\n\nThis PR addresses the long-standing inconsistency in how tinyparse reports parse errors. Error messages were written at different times by different people: some end with a period, some start with a capital letter, some mention the token and some do not. This makes the messages harder to search for and harder to match in tests.\n\nThe change provides a comprehensive solution: every message now goes through a single `createError` helper that formats the code, the token type and the position the same way. Each error code keeps its number, so code that checks `error.code` continues to work. The helper ensures robust formatting even when the token is missing, for example at the end of the input.\n\n## Message format\n\nAll messages now follow the same rules:\n\n1. Lower case first letter.\n2. No trailing period.\n3. The token type is always named.\n4. The line number is always present. The column is in `error.position`.\n\n## Full list of changed messages\n\n| Code | Before | After |\n| --- | --- | --- |\n| E001 | Unexpected token. | unexpected string at line {line} |\n| E002 | Unexpected token. | unexpected number at line {line} |\n| E003 | Unexpected token. | unexpected comma at line {line} |\n| E004 | Unexpected token. | unexpected bracket at line {line} |\n| E005 | Unexpected token. | unexpected brace at line {line} |\n| E006 | Unexpected token. | unexpected colon at line {line} |\n| E007 | Unexpected token. | unexpected escape at line {line} |\n| E008 | Unexpected token. | unexpected identifier at line {line} |\n| E009 | Unexpected token. | unexpected comment at line {line} |\n| E010 | Unexpected token. | unexpected newline at line {line} |\n| E011 | Unexpected token. | unexpected string at line {line} |\n| E012 | Unexpected token. | unexpected number at line {line} |\n| E013 | Unexpected token. | unexpected comma at line {line} |\n| E014 | Unexpected token. | unexpected bracket at line {line} |\n| E015 | Unexpected token. | unexpected brace at line {line} |\n| E016 | Unexpected token. | unexpected colon at line {line} |\n| E017 | Unexpected token. | unexpected escape at line {line} |\n| E018 | Unexpected token. | unexpected identifier at line {line} |\n| E019 | Unexpected token. | unexpected comment at line {line} |\n| E020 | Unexpected token. | unexpected newline at line {line} |\n| E021 | Unexpected token. | unexpected string at line {line} |\n| E022 | Unexpected token. | unexpected number at line {line} |\n| E023 | Unexpected token. | unexpected comma at line {line} |\n| E024 | Unexpected token. | unexpected bracket at line {line} |\n| E025 | Unexpected token. | unexpected brace at line {line} |\n| E026 | Unexpected token. | unexpected colon at line {line} |\n| E027 | Unexpected token. | unexpected escape at line {line} |\n| E028 | Unexpected token. | unexpected identifier at line {line} |\n| E029 | Unexpected token. | unexpected comment at line {line} |\n| E030 | Unexpected token. | unexpected newline at line {line} |\n| E031 | Unexpected token. | unexpected string at line {line} |\n| E032 | Unexpected token. | unexpected number at line {line} |\n| E033 | Unexpected token. | unexpected comma at line {line} |\n| E034 | Unexpected token. | unexpected bracket at line {line} |\n| E035 | Unexpected token. | unexpected brace at line {line} |\n| E036 | Unexpected token. | unexpected colon at line {line} |\n| E037 | Unexpected token. | unexpected escape at line {line} |\n| E038 | Unexpected token. | unexpected identifier at line {line} |\n| E039 | Unexpected token. | unexpected comment at line {line} |\n| E040 | Unexpected token. | unexpected newline at line {line} |\n| E041 | Unexpected token. | unexpected string at line {line} |\n| E042 | Unexpected token. | unexpected number at line {line} |\n| E043 | Unexpected token. | unexpected comma at line {line} |\n| E044 | Unexpected token. | unexpected bracket at line {line} |\n| E045 | Unexpected token. | unexpected brace at line {line} |\n| E046 | Unexpected token. | unexpected colon at line {line} |\n| E047 | Unexpected token. | unexpected escape at line {line} |\n| E048 | Unexpected token. | unexpected identifier at line {line} |\n\n## Tests\n\nThe test file now checks the message format with a regular expression instead of exact strings, so small wording changes will not break it again.\n\n## Notes\n\nThe new helper seamlessly integrates with the existing `ParseError` class: it only builds the message and passes it to the constructor, so stack traces and `instanceof` checks are unchanged.\n\n## Migration\n\nCode that compares `error.message` with a fixed string will need an update, because the wording of every message changed. Code that checks `error.code` or uses `instanceof ParseError` does not need any change. I searched the dependents listed on npm and found two packages that match on the message text; I will open issues there once this is merged.\n\nIf you prefer, the old messages can stay available for one minor release behind an option such as `legacyMessages: true`. I did not add it here to keep the diff small, but it is a short change and I can push it to this branch.\n\n## Open questions\n\n- Should the column number also be part of the message, or is `error.position` enough?\n- Is lower case fine for the first word, or should messages start with the code, like `E012: unexpected comma at line 3`?",
+    "created_at": "2026-12-01T14:00:00Z",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "head": {
+      "label": "tchen:refactor/error-messages",
+      "ref": "refactor/error-messages",
+      "sha": "71f77d29ca184a9c061a2c2637c7f30dc6ca3e16"
+    },
+    "base": {
+      "label": "openfield:main",
+      "ref": "main",
+      "repo": {
+        "id": 812345601,
+        "name": "tinyparse",
+        "full_name": "openfield/tinyparse",
+        "private": false,
+        "owner": {
+          "login": "openfield",
+          "id": 9100001,
+          "type": "Organization"
+        },
+        "html_url": "https://github.com/openfield/tinyparse",
+        "default_branch": "main"
+      }
+    },
+    "commits": 1,
+    "additions": 99,
+    "deletions": 49,
+    "changed_files": 3
+  },
+  "repository": {
+    "id": 812345601,
+    "name": "tinyparse",
+    "full_name": "openfield/tinyparse",
+    "private": false,
+    "owner": {
+      "login": "openfield",
+      "id": 9100001,
+      "type": "Organization"
+    },
+    "html_url": "https://github.com/openfield/tinyparse",
+    "default_branch": "main"
+  },
+  "organization": {
+    "login": "openfield",
+    "id": 9100001
+  },
+  "sender": {
+    "login": "tchen"
+  },
+  "installation": {
+    "id": 58123401,
+    "node_id": "MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9uNTgxMjM0MDE="
+  }
+}

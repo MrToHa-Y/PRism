@@ -41,6 +41,7 @@ src/
 - **Перекрёстные проверки — `refine`**: порог REVIEW меньше порога SLOP, `minScore ≤ maxScore`, новый пароль отличается от старого.
 - **Схемы ответов** (`analysisReport`, `overviewResponse`, …) нужны для документации Swagger и для тестов формата.
 - Сообщения об ошибках — по-русски, их показывает и API, и форма под полем.
+- **GitHub App (`schemas/github.js`, фаза 10).** `githubCallbackQuery` — параметры возврата с GitHub; она не `.strict()`, потому что GitHub может добавить в адрес свои параметры, и из-за них установка не должна ломаться. `installUrlResponse`, `webhookAccepted` и `webhookResult` описывают ответы для Swagger.
 
 ```js
 import { registerBody } from "@prism/shared"

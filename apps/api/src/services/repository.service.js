@@ -138,3 +138,96 @@ export async function removeRepository(user, id, { requestId } = {}) {
     await tx.repository.delete({ where: { id } })
   })
 }
+
+function normalizeInstallationRepo(repo) {
+  const fullName = repo.full_name ?? `${repo.owner?.login}/${repo.name}`
+  const [owner, name] = fullName.split("/")
+  return {
+    githubRepoId: repo.id ?? null,
+    fullName,
+    owner: repo.owner?.login ?? owner,
+    name: repo.name ?? name,
+    defaultBranch: repo.default_branch ?? null
+  }
+}
+
+export function findForWebhook(githubRepoId, fullName) {
+  const conditions = []
+  if (githubRepoId) {
+    conditions.push({ githubRepoId })
+  }
+  if (fullName) {
+    conditions.push({ fullName: { equals: fullName, mode: "insensitive" } })
+  }
+  if (conditions.length === 0) {
+    return null
+  }
+  return prisma.repository.findFirst({ where: { OR: conditions }, orderBy: { id: "asc" } })
+}
+
+async function upsertOne(tx, installationId, repo, userId) {
+  const data = normalizeInstallationRepo(repo)
+  const existing = await tx.repository.findFirst({
+    where: {
+      OR: [
+        ...(data.githubRepoId ? [{ githubRepoId: data.githubRepoId }] : []),
+        { fullName: { equals: data.fullName, mode: "insensitive" } }
+      ]
+    }
+  })
+  if (!existing) {
+    return tx.repository.create({
+      data: { ...data, installationId, addedById: userId ?? null }
+    })
+  }
+  return tx.repository.update({
+    where: { id: existing.id },
+    data: {
+      fullName: data.fullName,
+      owner: data.owner,
+      name: data.name,
+      githubRepoId: data.githubRepoId ?? existing.githubRepoId,
+      defaultBranch: data.defaultBranch ?? existing.defaultBranch,
+      installationId,
+      autoAnalyze: existing.installationId === installationId ? existing.autoAnalyze : true,
+      addedById: existing.addedById ?? userId ?? null
+    }
+  })
+}
+
+export async function upsertFromInstallation(installationId, repos, userId = null, options = {}) {
+  return prisma.$transaction(async (tx) => {
+    const saved = []
+    for (const repo of repos) {
+      saved.push(await upsertOne(tx, installationId, repo, userId))
+    }
+    await audit.record(
+      {
+        actorId: userId,
+        action: "github.installation",
+        entity: "Repository",
+        entityId: installationId,
+        after: {
+          installationId,
+          source: options.source ?? "webhook",
+          repositories: saved.map((repository) => repository.fullName)
+        },
+        requestId: options.requestId
+      },
+      tx
+    )
+    return saved
+  })
+}
+
+export async function detachInstallation(installationId, githubRepoIds) {
+  const where = { installationId }
+  if (githubRepoIds) {
+    where.githubRepoId = { in: githubRepoIds }
+  }
+  const { count } = await prisma.repository.updateMany({
+    where,
+    data: { installationId: null, autoAnalyze: false }
+  })
+  return count
+}

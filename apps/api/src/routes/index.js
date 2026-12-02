@@ -3,6 +3,7 @@ import { apiLimiter } from "../middleware/rateLimit.js"
 import { analysesRoutes } from "./analyses.routes.js"
 import { authRoutes } from "./auth.routes.js"
 import { demoRoutes } from "./demo.routes.js"
+import { githubRoutes } from "./github.routes.js"
 import { repositoriesRoutes } from "./repositories.routes.js"
 import { rulesRoutes } from "./rules.routes.js"
 import { statsRoutes } from "./stats.routes.js"
@@ -22,5 +23,6 @@ export function createRouter() {
   router.use(trustRoutes)
   router.use(statsRoutes)
   router.use(demoRoutes)
+  router.use(githubRoutes)
   return router
 }
