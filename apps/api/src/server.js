@@ -1,7 +1,13 @@
 import app from "./app.js"
 import { env } from "./config/env.js"
+import { flags } from "./config/flags.js"
 import { logger } from "./config/logger.js"
 import { prisma } from "./config/prisma.js"
+import { closeRedis } from "./config/redis.js"
+import { startQueueEvents, stopQueueEvents } from "./queue/events.js"
+import { closeQueues } from "./queue/queues.js"
+import { startInProcessScheduler } from "./queue/scheduler.js"
+import { closeAllStreams } from "./realtime/sse.js"
 
 const SHUTDOWN_TIMEOUT_MS = 10000
 
@@ -18,6 +24,14 @@ async function connectDatabase() {
 }
 
 await connectDatabase()
+
+const stopScheduler = flags.queue ? null : startInProcessScheduler()
+if (flags.queue) {
+  startQueueEvents()
+  logger.info("Очередь включена: анализы выполняет воркер, статус приходит через SSE")
+} else {
+  logger.info("Очередь выключена: анализы выполняются синхронно в API")
+}
 
 const server = app.listen(env.PORT, (error) => {
   if (error) {
@@ -40,8 +54,13 @@ function shutdown(signal) {
     process.exit(1)
   }, SHUTDOWN_TIMEOUT_MS)
   force.unref()
+  stopScheduler?.()
+  closeAllStreams()
   server.close(async () => {
+    await stopQueueEvents()
+    await closeQueues()
     await prisma.$disconnect()
+    await closeRedis()
     process.exit(0)
   })
   server.closeIdleConnections()

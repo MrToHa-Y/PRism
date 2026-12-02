@@ -1,12 +1,16 @@
 import { Prisma } from "@prisma/client"
 import { parsePrUrl } from "@prism/shared"
+import { flags } from "../config/flags.js"
 import { prisma } from "../config/prisma.js"
 import { getGithubClient } from "../integrations/github/client.js"
+import { enqueueAnalysis, isQueueAvailable, queueUnavailable } from "../queue/queues.js"
+import { createdEvent } from "../realtime/analysis-events.js"
+import { publishUserEvent } from "../realtime/hub.js"
 import { badRequest, conflict, notFound } from "../utils/HttpError.js"
 import { buildMeta, toSkipTake } from "../utils/pagination.js"
 import { publicUserSelect } from "../utils/publicUser.js"
-import { analysisScopeWhere, assertAnalysisAccess } from "./access.service.js"
-import { runAnalysisPipeline } from "./analysis-runner.service.js"
+import { analysisAudience, analysisScopeWhere, assertAnalysisAccess } from "./access.service.js"
+import { markFailed, runAnalysisPipeline } from "./analysis-runner.service.js"
 import * as audit from "./audit.service.js"
 import { buildComment } from "./comment.service.js"
 import { initialLlmStatus } from "./llm.service.js"
@@ -123,6 +127,9 @@ export async function buildReport(id) {
   if (!analysis) {
     throw notFound("NOT_FOUND", "Анализ не найден")
   }
+  if (analysis.status !== "DONE") {
+    return { ...analysis, notTriggered: [] }
+  }
   const triggered = new Set(analysis.signals.map((signal) => signal.ruleId))
   const enabled = await getEnabledRules()
   const notTriggered = enabled
@@ -186,6 +193,7 @@ export async function createManual(user, { prUrl }, options = {}) {
       { path: "prUrl", message: "Ожидается ссылка вида https://github.com/owner/repo/pull/123" }
     ])
   }
+  assertQueueReady()
   const client = options.client ?? (await getGithubClient())
   const pull = await client.getPull(parsed.owner, parsed.repo, parsed.number)
   const repository = await findOrCreateRepository(user, parsed, pull)
@@ -214,8 +222,32 @@ export async function createManual(user, { prUrl }, options = {}) {
     }
     throw error
   }
-  await runAnalysisPipeline(analysis.id, { client, requestId: options.requestId })
+  if (flags.queue) {
+    await enqueueCreated(analysis, options.requestId)
+  } else {
+    await runAnalysisPipeline(analysis.id, { client, requestId: options.requestId })
+  }
   return buildReport(analysis.id)
+}
+
+async function enqueueCreated(analysis, requestId) {
+  try {
+    await enqueueAnalysis(analysis, { requestId })
+  } catch (error) {
+    await prisma.analysis.delete({ where: { id: analysis.id } }).catch(() => {})
+    throw error.code === "QUEUE_UNAVAILABLE" ? error : queueUnavailable()
+  }
+  const created = await prisma.analysis.findUnique({
+    where: { id: analysis.id },
+    include: { repository: { select: { id: true, fullName: true, addedById: true } } }
+  })
+  publishUserEvent(await analysisAudience(created), "analysis.created", createdEvent(created))
+}
+
+function assertQueueReady() {
+  if (flags.queue && !isQueueAvailable()) {
+    throw queueUnavailable()
+  }
 }
 
 export async function decide(user, id, { decision, notes }, { requestId } = {}) {
@@ -268,7 +300,9 @@ export async function rerun(user, id, options = {}) {
   if (ACTIVE_STATUSES.includes(analysis.status)) {
     throw conflict("CONFLICT", "Анализ уже выполняется")
   }
+  assertQueueReady()
   await prisma.$transaction(async (tx) => {
+    await tx.analysisSignal.deleteMany({ where: { analysisId: id } })
     await tx.analysis.update({
       where: { id },
       data: {
@@ -294,6 +328,16 @@ export async function rerun(user, id, options = {}) {
       tx
     )
   })
+  if (flags.queue) {
+    try {
+      await enqueueAnalysis(analysis, { requestId: options.requestId, rerun: true })
+    } catch (error) {
+      const failure = error.code === "QUEUE_UNAVAILABLE" ? error : queueUnavailable()
+      await markFailed(id, failure)
+      throw failure
+    }
+    return { id, status: "QUEUED" }
+  }
   await runAnalysisPipeline(id, { client: options.client, requestId: options.requestId })
   return buildReport(id)
 }

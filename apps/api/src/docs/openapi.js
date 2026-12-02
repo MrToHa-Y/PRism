@@ -20,7 +20,7 @@ import {
 import swaggerUi from "swagger-ui-express"
 import { APP_VERSION } from "../config/version.js"
 import { bearer, body, errors, json } from "./helpers.js"
-import { registerAnalysesPaths } from "./paths/analyses.js"
+import { registerAnalysesPaths, registerStreamPaths } from "./paths/analyses.js"
 import {
   registerDemoPaths,
   registerRulesPaths,
@@ -42,6 +42,7 @@ const TAGS = [
   { name: "Авторизация", description: "Регистрация, вход, текущий пользователь, пароль" },
   { name: "Пользователи", description: "Профиль и управление ролями" },
   { name: "Анализы", description: "Анализ PR, отчёт, решение мейнтейнера, история, комментарий" },
+  { name: "Живой статус", description: "Билеты и потоки Server-Sent Events (только с очередью)" },
   { name: "Репозитории", description: "Подключённые репозитории и их пороги" },
   { name: "Правила", description: "Открытый каталог правил и настройка весов" },
   { name: "Доверие", description: "Списки VOUCHED и DENOUNCED (admin)" },
@@ -201,6 +202,7 @@ export function buildOpenApiDocument() {
   registerAuthPaths(registry)
   registerUsersPaths(registry)
   registerAnalysesPaths(registry)
+  registerStreamPaths(registry)
   registerRepositoriesPaths(registry)
   registerRulesPaths(registry)
   registerTrustPaths(registry)

@@ -17,10 +17,11 @@ export const AUDIT_ACTIONS = [
   "github.installation",
   "auth.logout_all",
   "auth.password_change",
-  "auth.token_reuse"
+  "auth.token_reuse",
+  "system.retention"
 ]
 
-export const AUDIT_ENTITIES = ["Analysis", "Rule", "TrustEntry", "User", "Repository"]
+export const AUDIT_ENTITIES = ["Analysis", "Rule", "TrustEntry", "User", "Repository", "System"]
 
 export const auditQuery = paginationQuery.extend({
   actorId: z.coerce.number().int().positive().optional(),

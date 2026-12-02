@@ -9,7 +9,7 @@
 | `flags.js`      | `flags`, `isEnabled(name)`, `publicFlags()`, `assertFlagName(name)`                                     |
 | `logger.js`     | `logger` (pino) и список `REDACT_PATHS`                                                                 |
 | `prisma.js`     | `prisma` — единственный `PrismaClient`                                                                  |
-| `redis.js`      | `getRedis()`, `redisHealthy()`                                                                          |
+| `redis.js`      | `getRedis()`, `isRedisReady()`, `createBullConnection()`, `redisHealthy()`, `closeRedis()`              |
 | `version.js`    | `APP_VERSION`, `ENGINE_VERSION`                                                                         |
 
 ## env-schema.js и env.js — переменные окружения
@@ -77,7 +77,13 @@ const user = await prisma.user.findUnique({ where: { email: "admin@prism.local" 
 
 ## redis.js — Redis
 
-Пока `getRedis()` всегда возвращает `null`: Redis, очередь и воркер появятся в Фазе 8. Остальной код уже написан под общий контракт «есть клиент или `null`»: `/api/ready` при `null` пишет `redis: "disabled"` и не считает это ошибкой. `redisHealthy()` отправляет `PING` и возвращает `true`, только если пришёл `PONG`.
+Redis нужен для очереди BullMQ, билетов SSE и общих счётчиков лимитов. Весь код работает по контракту «есть клиент или `null`»: при пустом `REDIS_URL` `getRedis()` возвращает `null`, и `/api/ready` пишет `redis: "disabled"`, не считая это ошибкой.
+
+- `getRedis()` — общий клиент ioredis, создаётся при первом вызове. `maxRetriesPerRequest: 1` и `enableOfflineQueue: false`: пока Redis лежит, команды сразу падают, а не копятся в памяти и не подвешивают запросы. Переподключение идёт само с паузой до 5 секунд.
+- `isRedisReady()` — соединение в состоянии `ready`. По нему очередь решает, отвечать ли `503 QUEUE_UNAVAILABLE`, а лимиты и билеты — переходить ли на память.
+- `createBullConnection(name)` — отдельное соединение для каждой очереди, воркера и `QueueEvents` с `maxRetriesPerRequest: null`: BullMQ требует этого для блокирующих команд. Соединения запоминаются, чтобы `closeRedis()` закрыл все.
+- `redisHealthy()` отправляет `PING` с таймаутом 2 секунды и возвращает `true`, только если пришёл `PONG`.
+- Сбой соединения пишется в лог один раз («Redis недоступен, переподключаюсь»), восстановление — тоже один раз, без строки на каждую попытку.
 
 ## version.js
 

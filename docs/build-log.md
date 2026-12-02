@@ -331,3 +331,56 @@
 - В dev-базе остался пользователь `manual-…@prism.local` с одним анализом PR #5 после ручной проверки.
 
 **Дальше:** Фаза 8 — Redis, очередь BullMQ, воркер и SSE.
+
+
+## Фаза 8. Очередь BullMQ, воркер и живой статус через SSE — 2026-12-03
+
+**Сделано**
+
+- `config/redis.js`: общий клиент ioredis (`getRedis`, `null` при пустом `REDIS_URL`), `isRedisReady`, отдельные соединения для BullMQ (`createBullConnection`, `maxRetriesPerRequest: null`), `redisHealthy` с таймаутом, `closeRedis`; сбой и восстановление пишутся в лог по одному разу.
+- `queue/`: очереди `analysis` и `maintenance` (префикс `prism`, в тестах `prism-test`), `enqueueAnalysis` с jobId `<prKey>@<headSha>`, 3 попытки с экспоненциальной паузой 5 с; `events.js` (QueueEvents в API → хаб); `scheduler.js` (cron `0 3 * * *` или таймер в процессе без очереди); `jobs/analyze-pr.job.js` (стадии как прогресс, повтор 5xx, 4xx без повтора, `moveToDelayed(resetAt + 5 с)` при лимите GitHub, `markFailed` на последней попытке); `jobs/retention.job.js`.
+- `src/worker.js`: воркеры `analysis` (параллельность `WORKER_CONCURRENCY`) и `maintenance`, регистрация расписания, корректная остановка по SIGTERM и SIGINT.
+- `realtime/`: хаб на `EventEmitter`, `openSseStream` (заголовки, `retry: 3000`, `: ping` раз в 15 с, закрытие после итогового события, `closeAllStreams`), одноразовые билеты (`SET … EX 30` и `GETDEL` в Redis, `Map` с таймером без Redis), сборка событий `snapshot`, `status`, `done`, `llm`, `failed`, `analysis.created`, `analysis.updated`.
+- Эндпоинты 19–22 за флагом `QUEUE_ENABLED`, объявлены раньше `/analyses/:id`; `stream.service.js`.
+- Асинхронная ветка `POST /analyses` (201 QUEUED) и `rerun` (202 `{ id, status }`); `analysisAudience` для входящих.
+- Лимиты: `FallbackStore` — Redis (`rate-limit-redis`) или память при сбое.
+- `server.js`: QueueEvents или таймер ретеншна при старте; остановка `closeAllStreams` → `server.close` → QueueEvents → очереди → Prisma → Redis.
+- Shared: `streamTicketResponse`, `streamQuery`, действие аудита `system.retention`, сущность `System`.
+- OpenAPI: 4 новых пути (тег «Живой статус»), ответы `POST /analyses` и `rerun` с 502 и 503; всего 39 операций.
+- Тесты: `sse.test.js` (18), `queue.test.js` (13, настоящий Redis в БД 15, пропускается без Redis), `retention.test.js` (2); помощник `tests/helpers/sse.js`.
+- Документация: README `queue/` и `realtime/`, обновлены README config, middleware, services, routes, tests, корневой README, `docs/api.md`, `docs/architecture.md` (диаграмма последовательности).
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| `npm test -w @prism/api` | 28 файлов, 408 тестов — зелёные (queue.test.js на живом Redis); `@prism/shared` — 64 теста |
+| Покрытие analyzer, services, middleware ≥ 80% | 97,5% строк, 93,8% ветвей, 97,5% функций |
+| `QUEUE_ENABLED=true`, отдельные API (порт 3999) и воркер на Redis БД 14 | `POST /api/analyses` → 201 QUEUED за 27–54 мс; воркер довёл до DONE |
+| `curl -N` по SSE с билетом | `snapshot (QUEUED) → status FETCHING → ANALYZING → SAVING → DONE → done → llm`, поток закрыт сервером; повтор билета → 401 |
+| `QUEUE_ENABLED=false` (порт 3997) | `POST /api/analyses` → 201 DONE, скор 8 CLEAN за 0,19 с; билет → 404 `FEATURE_DISABLED` |
+| Redis недоступен (порт 3998, `REDIS_URL` на пустой порт) | `/api/ready` → 503 `redis: down`; `GET /api/rules` → 200; `POST /api/analyses` → 503 `QUEUE_UNAVAILABLE`; лимиты работают из памяти |
+| `npm run lint`, `prettier --check .` | 0 ошибок |
+
+**Найдено и исправлено**
+
+- Гонка при перезапуске: после `DONE` предыдущая задача ещё несколько миллисекунд числится активной, и новая постановка с тем же jobId молча дедуплицировалась — анализ навсегда оставался `QUEUED`. Перезапуск получает jobId с суффиксом `~rerun-<время>`, защиту от двойного запуска даёт проверка статуса (409).
+- Завершённая задача того же коммита блокировала новую постановку: `enqueueAnalysis` удаляет завершённые и чужие задачи с тем же id.
+- При лежащем Redis `QueueEvents`, очереди и воркер писали ошибку на каждой попытке переподключения; теперь это уровень debug, а предупреждение пишет соединение один раз.
+- Запрос потока без билета давал 400 вместо 401: `ticket` в схеме необязательный, проверка в сервисе.
+
+**Решения и отступления от ТЗ**
+
+- Очередь `llm` и задача `llm-opinion` не созданы: мнение LLM пока считается внутри задачи анализа (стадия `LLM`), отдельная очередь с бюджетом — фаза 11. Тест «LLM поднимает скор» проверяет это через конвейер.
+- `retention.job.js` реализован уже сейчас (по ТЗ — фаза 12), потому что расписание из этой фазы должно что-то запускать.
+- Хаб событий — внутри процесса API, без Redis Pub/Sub: API один, а `QueueEvents` читает события из Redis в каждом экземпляре.
+- Билеты без Redis хранятся в памяти процесса, чтобы живой статус не падал вместе с Redis.
+- `rerun` с очередью при сбое постановки помечает анализ `FAILED` с кодом `QUEUE_UNAVAILABLE`, а не оставляет его в `QUEUED`.
+- Зависимости из части C: `bullmq`, `ioredis` (закреплён на версии bullmq, одна копия в дереве), `rate-limit-redis`.
+
+**Замечания**
+
+- Для ручной проверки пользователь `phase8-…@prism.local` и его 3 анализа удалены из dev-базы, Redis БД 14 очищена. Мои экземпляры на портах 3997–3999 и воркер остановлены.
+- Для `npm run dev` с очередью в `apps/api/.env` нужны `QUEUE_ENABLED=true` и `REDIS_URL=redis://localhost:6379`.
+
+**Дальше:** Фаза 9 — refresh-токены и сессии.

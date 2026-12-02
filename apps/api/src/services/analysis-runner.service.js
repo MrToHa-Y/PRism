@@ -125,6 +125,9 @@ export async function runAnalysisPipeline(analysisId, options = {}) {
   try {
     await analyze(analysis, options)
   } catch (error) {
+    if (options.markOnError === false) {
+      throw error
+    }
     await markFailed(analysisId, error)
     if (options.throwOnError) {
       throw error

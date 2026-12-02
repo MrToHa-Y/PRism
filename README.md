@@ -27,8 +27,10 @@ PRism решает задачу иначе. Он не выносит приго�
 - ✓ Следы ИИ-агентов (Co-Authored-By, подписи, ветки агентов) — показываются, но не штрафуются.
 - ✓ Второе мнение LLM о соответствии описания диффу, только в сторону повышения скора (в M1 — сохранённые ответы, без сети).
 - ✓ История PR по коммитам, перезапуск анализа на текущих весах.
+- ✓ Очередь BullMQ и отдельный воркер: API отвечает за десятки миллисекунд, повторы при сбоях GitHub, отсрочка до сброса лимита (фаза 8).
+- ✓ Живой статус анализа и входящих через Server-Sent Events с одноразовыми билетами (фаза 8).
 - ✓ Режим фикстур: всё работает без интернета и ключей на 6 эталонных PR.
-- ◌ Очередь и воркер, live-статус анализа (фаза 8); GitHub App, автоанализ по вебхукам, Check Run (фаза 10); реальный LLM-провайдер с бюджетом (фаза 11).
+- ◌ GitHub App, автоанализ по вебхукам, Check Run (фаза 10); реальный LLM-провайдер с бюджетом (фаза 11).
 
 **Работа мейнтейнера**
 
@@ -66,7 +68,7 @@ PRism решает задачу иначе. Он не выносит приго�
 | Octokit                          | Клиент GitHub API в live-режиме                                                           |
 | helmet, express-rate-limit, pino | Заголовки безопасности, лимиты запросов, структурные логи с `requestId`                   |
 | Vitest 3 + Supertest             | Юнит-тесты движка и интеграционные HTTP-тесты на настоящей базе                           |
-| Redis 7 + BullMQ                 | Очередь анализов и воркер (фаза 8)                                                        |
+| Redis 7 + BullMQ                 | Очередь анализов и воркер, билеты SSE, общие счётчики лимитов                             |
 | React + Vite, CSS Modules        | Веб-кабинет (фазы 13–15)                                                                  |
 | Docker Compose                   | PostgreSQL и Redis одной командой для разработки                                          |
 | ESLint, Prettier                 | Единый стиль кода                                                                         |
@@ -85,6 +87,10 @@ flowchart LR
     analyzer["analyzer: 20 правил, скоринг"]
     mw --> routes --> services --> runner --> analyzer
   end
+  worker["worker<br/>BullMQ"] -- "runAnalysisPipeline" --> runner
+  services -- "задача" --> redis[("Redis 7")]
+  redis --> worker
+  redis -- "события → SSE" --> mw
   runner --> gh["GitHub-клиент<br/>fixtures | live"]
   runner --> llm["LLM-провайдер<br/>cached"]
   services --> db[("PostgreSQL 17")]
@@ -192,7 +198,7 @@ curl http://localhost:3000/api/demo/analyses
 | `LLM_TIMEOUT_MS`                                                                                       | `20000`                                              | Таймаут запроса к LLM                                          |
 | `AUTH_REFRESH`                                                                                         | `true`                                               | Флаг refresh-токенов и сессий                                  |
 | `GITHUB_APP`                                                                                           | `false`                                              | Флаг GitHub App и вебхуков                                     |
-| `QUEUE_ENABLED`                                                                                        | `true`                                               | Флаг очереди; в M1 анализ всегда синхронный                    |
+| `QUEUE_ENABLED`                                                                                        | `true`                                               | Очередь и воркер; `false` — анализ синхронно в запросе         |
 | `LLM_ENABLED`                                                                                          | `true`                                               | Флаг второго мнения LLM                                        |
 | `CHECK_RUNS`                                                                                           | `false`                                              | Флаг Check Run в GitHub                                        |
 | `METRICS_ENABLED`                                                                                      | `true`                                               | Флаг `/metrics`                                                |
@@ -378,6 +384,10 @@ curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TO
 | `POST /analyses/:id/rerun`                     | Перезапуск на текущих весах          | владелец / admin |
 | `GET /analyses/:id/history`                    | Анализы PR по коммитам               | владелец / admin |
 | `GET /analyses/:id/comment`                    | Вежливый комментарий автору          | владелец / admin |
+| `POST /analyses/:id/stream-ticket`             | Билет на поток анализа (30 с)        | владелец / admin |
+| `GET /analyses/:id/events?ticket=`             | SSE: стадии, итог, LLM               | билет            |
+| `POST /analyses/stream-ticket`                 | Билет на поток входящих              | user             |
+| `GET /analyses/events?ticket=`                 | SSE: новые и обновлённые анализы     | билет            |
 | `GET /repositories`                            | Репозитории                          | user             |
 | `POST /repositories`                           | Добавить репозиторий                 | user             |
 | `GET /repositories/:id`                        | Репозиторий и последние анализы      | владелец / admin |
@@ -391,7 +401,7 @@ curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TO
 | `GET /demo/analyses`, `GET /demo/analyses/:id` | Эталонные отчёты                     | guest            |
 | `GET /docs`, `GET /docs.json`                  | Swagger UI и OpenAPI                 | guest            |
 
-Остальные эндпоинты ТЗ (сессии, SSE, симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) добавляются в фазах 8–12.
+Четыре эндпоинта живого статуса работают только с очередью (`QUEUE_ENABLED=true` и непустой `REDIS_URL`), без неё отвечают 404 `FEATURE_DISABLED`. Остальные эндпоинты ТЗ (сессии, симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) добавляются в фазах 9–12.
 
 ## Как работает анализ
 
@@ -405,6 +415,8 @@ curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TO
 8. **Решение и обратная связь.** Мейнтейнер отмечает «подтверждённый слоп», «ложное срабатывание» или «принято». По решениям считается точность каждого правила (`GET /api/stats/rules`), по ней администратор корректирует веса.
 
 Конвейер выполнения по стадиям, обработка ошибок и транзакции описаны в [`apps/api/src/services/README.md`](apps/api/src/services/README.md).
+
+**Где выполняется.** С очередью API создаёт запись `QUEUED`, ставит задачу в Redis и отвечает 201 сразу; воркер прогоняет тот же конвейер, повторяет при сбоях GitHub (3 попытки) и откладывает задачу до сброса лимита GitHub. Стадии приходят в браузер через SSE: `snapshot → status → done → llm` ([`apps/api/src/queue`](apps/api/src/queue/README.md), [`apps/api/src/realtime`](apps/api/src/realtime/README.md)). Без очереди анализ выполняется в самом запросе, ответ 201 уже содержит итог. Если очередь включена, а Redis лежит: `/api/ready` → 503, создание анализа → 503 `QUEUE_UNAVAILABLE`, лимиты переходят на память, остальной API работает.
 
 ## Тесты
 

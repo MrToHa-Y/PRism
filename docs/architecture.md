@@ -34,8 +34,8 @@ flowchart LR
 
   shared["packages/shared<br/>Zod-схемы, веса, перечисления"]
   db[("PostgreSQL 17<br/>Prisma 6")]
-  redis[("Redis 7<br/>очередь и лимиты (фаза 8)")]
-  worker["worker<br/>BullMQ (фаза 8)"]
+  redis[("Redis 7<br/>очередь, билеты SSE, лимиты")]
+  worker["worker<br/>BullMQ"]
   github(("GitHub API"))
 
   web -- "HTTPS JSON, Bearer JWT" --> mw
@@ -44,13 +44,43 @@ flowchart LR
   runner --> llm
   services --> db
   runner --> db
-  worker -. "тот же runAnalysisPipeline" .-> runner
-  worker --- redis
+  worker -- "тот же runAnalysisPipeline" --> runner
+  services -- "enqueueAnalysis" --> redis
+  redis -- "задачи" --> worker
+  redis -- "QueueEvents → hub → SSE" --> mw
   shared -. "схемы запросов и ответов" .-> web
   shared -. "валидация и OpenAPI" .-> api
 ```
 
-Сплошные стрелки работают с контрольной точки M1 (фаза 7). Пунктиром показаны части следующих фаз: очередь и воркер (фаза 8), реальный LLM-провайдер (фаза 11).
+Сплошные стрелки работают сейчас. Пунктиром показаны общие схемы `packages/shared`; реальный LLM-провайдер появится в фазе 11.
+
+## Очередь и живой статус (фаза 8)
+
+```mermaid
+sequenceDiagram
+  participant B as Браузер
+  participant A as API
+  participant R as Redis
+  participant W as Воркер
+  B->>A: POST /api/analyses
+  A->>R: add analyze-pr, jobId = prKey@headSha
+  A-->>B: 201 { status: QUEUED } за десятки мс
+  B->>A: POST /api/analyses/42/stream-ticket
+  A->>R: SET sse:ticket:… EX 30
+  A-->>B: 201 { ticket }
+  B->>A: GET /api/analyses/42/events?ticket=…
+  A->>R: GETDEL sse:ticket:…
+  A-->>B: event: snapshot
+  R->>W: задача
+  W->>R: updateProgress({ stage })
+  R->>A: QueueEvents progress
+  A-->>B: event: status (FETCHING, ANALYZING, SAVING, DONE)
+  W->>R: completed
+  R->>A: QueueEvents completed
+  A-->>B: event: done, event: llm, поток закрыт
+```
+
+Воркер не знает о браузерах: события идут через Redis к API, у которого открыты SSE-соединения. Поэтому воркеров может быть несколько. Матрица деградации и повторы описаны в [`apps/api/src/queue/README.md`](../apps/api/src/queue/README.md), билеты и формат событий — в [`apps/api/src/realtime/README.md`](../apps/api/src/realtime/README.md).
 
 ## Слои API
 
@@ -62,7 +92,7 @@ flowchart LR
 4. **services** — бизнес-правила и работа с базой. Не знают про HTTP; ошибку сообщают через `HttpError` с кодом (`ANALYSIS_EXISTS`, `FORBIDDEN`…), её превращает в ответ единый обработчик ошибок.
 5. **analyzer** — чистые функции без базы и сети: контекст PR на входе, сигналы и скор на выходе. Поэтому 20 правил и формулу проверяют быстрые юнит-тесты.
 
-Благодаря такому делению один и тот же сервис вызывают контроллер, сид, тесты, а с фазы 8 — воркер очереди.
+Благодаря такому делению один и тот же сервис вызывают контроллер, сид, тесты и воркер очереди.
 
 ## Как выполняется анализ
 

@@ -12,7 +12,7 @@
 
 `createRouter()` собирает все роутеры в один, `app.js` монтирует его на `/api`. Каждый следующий роутер подключается одной строкой `router.use(...)`.
 
-Когда появятся анализы, важен порядок: `/analyses/stream-ticket` и `/analyses/events` объявляются **раньше** `/analyses/:id`, иначе Express примет `events` за `:id`.
+Порядок важен: `/analyses/stream-ticket` и `/analyses/events` объявлены **раньше** `/analyses/:id`, иначе Express принял бы `events` за `:id`.
 
 ## system.routes.js + system.controller.js
 
@@ -55,20 +55,31 @@
 
 ### analyses.routes.js + analyses.controller.js
 
-Весь роутер закрыт `requireAuth`. Доступ к конкретному анализу проверяет сервис (`assertAnalysisAccess`): чужой — 403, несуществующий — 404.
+Четыре маршрута живого статуса стоят первыми и закрыты `requireFlag("QUEUE_ENABLED")`: без очереди они отвечают 404 `FEATURE_DISABLED`. Флаг проверяется раньше авторизации, чтобы клиент сразу понял, что функции нет.
 
-| Маршрут                               | Цепочка                                                       | Ответ                        |
-| ------------------------------------- | ------------------------------------------------------------- | ---------------------------- |
-| `GET /api/analyses`                   | `validate(listAnalysesQuery)` → `list`                        | 200 `{ data, meta }`         |
-| `POST /api/analyses`                  | `analysesLimiter` → `validate(createAnalysisBody)` → `create` | 201 полный отчёт (синхронно) |
-| `GET /api/analyses/:id`               | `validate(idParam)` → `getById`                               | 200 отчёт                    |
-| `PATCH /api/analyses/:id`             | `validate(idParam, decisionBody)` → `decide`                  | 200 отчёт с решением         |
-| `DELETE /api/analyses/:id`            | `validate(idParam)` → `remove`                                | 204                          |
-| `POST /api/analyses/:id/rerun`        | `validate(idParam)` → `rerun`                                 | 202 пересчитанный отчёт      |
-| `GET /api/analyses/:id/history`       | `validate(idParam)` → `history`                               | 200 точки истории PR         |
-| `GET /api/analyses/:id/comment?tone=` | `validate(idParam, commentQuery)` → `comment`                 | 200 `{ tone, markdown }`     |
+| Маршрут                                | Цепочка                                                       | Ответ                           |
+| -------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
+| `POST /api/analyses/stream-ticket`     | флаг → `requireAuth` → `inboxTicket`                          | 201 `{ ticket, expiresIn: 30 }` |
+| `GET /api/analyses/events?ticket=`     | флаг → `validate(streamQuery)` → `inboxEvents`                | 200 `text/event-stream`         |
+| `POST /api/analyses/:id/stream-ticket` | флаг → `requireAuth` → `validate(idParam)` → `analysisTicket` | 201 `{ ticket, expiresIn: 30 }` |
+| `GET /api/analyses/:id/events?ticket=` | флаг → `validate(idParam, streamQuery)` → `analysisEvents`    | 200 `text/event-stream`         |
 
-`analysesLimiter` (30 анализов в час) считает по пользователю, а не по IP, поэтому стоит после `requireAuth`. Rerun отвечает 202, хотя в M1 отчёт уже готов: так контракт не изменится, когда в фазе 8 перезапуск уйдёт в очередь.
+Потоки не проходят `requireAuth`: `EventSource` не умеет слать заголовок `Authorization`, поэтому доступ даёт одноразовый билет (см. `src/realtime/README.md`). Билета нет или он недействителен — 401. `ticket` в схеме необязательный именно ради этого: иначе запрос без билета получил бы 400 вместо 401.
+
+Остальной роутер закрыт `requireAuth`. Доступ к конкретному анализу проверяет сервис (`assertAnalysisAccess`): чужой — 403, несуществующий — 404.
+
+| Маршрут                               | Цепочка                                                       | Ответ                          |
+| ------------------------------------- | ------------------------------------------------------------- | ------------------------------ |
+| `GET /api/analyses`                   | `validate(listAnalysesQuery)` → `list`                        | 200 `{ data, meta }`           |
+| `POST /api/analyses`                  | `analysesLimiter` → `validate(createAnalysisBody)` → `create` | 201 отчёт: DONE или QUEUED     |
+| `GET /api/analyses/:id`               | `validate(idParam)` → `getById`                               | 200 отчёт                      |
+| `PATCH /api/analyses/:id`             | `validate(idParam, decisionBody)` → `decide`                  | 200 отчёт с решением           |
+| `DELETE /api/analyses/:id`            | `validate(idParam)` → `remove`                                | 204                            |
+| `POST /api/analyses/:id/rerun`        | `validate(idParam)` → `rerun`                                 | 202 отчёт или `{ id, status }` |
+| `GET /api/analyses/:id/history`       | `validate(idParam)` → `history`                               | 200 точки истории PR           |
+| `GET /api/analyses/:id/comment?tone=` | `validate(idParam, commentQuery)` → `comment`                 | 200 `{ tone, markdown }`       |
+
+`analysesLimiter` (30 анализов в час) считает по пользователю, а не по IP, поэтому стоит после `requireAuth`. Rerun всегда отвечает 202: без очереди тело — готовый отчёт, с очередью — `{ id, status: "QUEUED" }`, а результат приходит по SSE.
 
 ### repositories.routes.js + repositories.controller.js
 

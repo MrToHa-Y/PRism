@@ -39,3 +39,9 @@ export async function assertAnalysisAccess(user, id) {
   }
   return analysis
 }
+
+export async function analysisAudience(analysis) {
+  const admins = await prisma.user.findMany({ where: { role: "ADMIN" }, select: { id: true } })
+  const ids = [analysis.createdById, analysis.repository?.addedById, ...admins.map(({ id }) => id)]
+  return [...new Set(ids.filter((id) => id != null))]
+}

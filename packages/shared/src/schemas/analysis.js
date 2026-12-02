@@ -170,3 +170,12 @@ export const analysisHistoryItem = z
 export const asyncAccepted = z
   .object({ id: z.number().int(), status: z.enum(ANALYSIS_STATUSES) })
   .openapi("AsyncAccepted")
+
+export const streamTicketResponse = z
+  .object({
+    ticket: z.string().openapi({ example: "bJ3x0Gm2c1y7Qe5uWn8sVq4kRt6pLh9a" }),
+    expiresIn: z.number().int().openapi({ example: 30 })
+  })
+  .openapi("StreamTicketResponse")
+
+export const streamQuery = z.object({ ticket: z.string().trim().max(128).optional() })

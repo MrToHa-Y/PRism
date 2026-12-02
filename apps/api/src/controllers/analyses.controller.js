@@ -1,4 +1,6 @@
+import { openSseStream } from "../realtime/sse.js"
 import * as analysisService from "../services/analysis.service.js"
+import * as streamService from "../services/stream.service.js"
 
 const meta = (req) => ({ requestId: req.id })
 
@@ -33,4 +35,25 @@ export async function history(req, res) {
 
 export async function comment(req, res) {
   res.json(await analysisService.getComment(req.user, req.valid.params.id, req.valid.query.tone))
+}
+
+export async function analysisTicket(req, res) {
+  res.status(201).json(await streamService.issueAnalysisTicket(req.user, req.valid.params.id))
+}
+
+export async function analysisEvents(req, res) {
+  const { channels, initial } = await streamService.resolveAnalysisStream(
+    req.valid.query.ticket,
+    req.valid.params.id
+  )
+  openSseStream(req, res, channels, { initial })
+}
+
+export async function inboxTicket(req, res) {
+  res.status(201).json(await streamService.issueInboxTicket(req.user))
+}
+
+export async function inboxEvents(req, res) {
+  const { channels, initial } = await streamService.resolveInboxStream(req.valid.query.ticket)
+  openSseStream(req, res, channels, { initial })
 }

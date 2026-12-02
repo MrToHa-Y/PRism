@@ -1,6 +1,6 @@
 # Справочник REST API PRism
 
-Документ описывает эндпоинты контрольной точки M1 (фаза 7). Эндпоинты следующих фаз (refresh-сессии, SSE, симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) дописываются в фазе 17.
+Документ описывает эндпоинты контрольной точки M1 (фаза 7) и живого статуса (фаза 8). Эндпоинты следующих фаз (refresh-сессии, симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) дописываются в фазе 17.
 
 Интерактивная версия с теми же схемами — Swagger UI: `http://localhost:3000/api/docs`, JSON — `http://localhost:3000/api/docs.json`. Примеры ответов ниже сняты с настоящего API в режиме фикстур.
 
@@ -276,7 +276,11 @@ curl "http://localhost:3000/api/analyses?verdict=SLOP&sort=score&order=desc&limi
 
 ### POST /analyses
 
-Проанализировать PR по ссылке. Хвост ссылки (`/files`, `#issuecomment-…`) отбрасывается. Если репозитория нет в PRism, он создаётся с владельцем — автором запроса. В M1 анализ выполняется синхронно: ответ уже содержит готовый отчёт.
+Проанализировать PR по ссылке. Хвост ссылки (`/files`, `#issuecomment-…`) отбрасывается. Если репозитория нет в PRism, он создаётся с владельцем — автором запроса.
+
+- **Без очереди** (`QUEUE_ENABLED=false` или пустой `REDIS_URL`) анализ выполняется синхронно: ответ уже содержит готовый отчёт со статусом `DONE`.
+- **С очередью** ответ приходит сразу (меньше 200 мс) с той же формой отчёта, но `status` и `stage` равны `QUEUED`, `score` и `verdict` — `null`, `signals` и `notTriggered` пустые. Дальше статус приходит по SSE (см. «Живой статус») или через `GET /analyses/:id`.
+- Очередь включена, но Redis недоступен — 503 `QUEUE_UNAVAILABLE`, запись не создаётся.
 
 - **Доступ:** user. **Лимит:** 30 в час на пользователя.
 - **Тело:** `{ "prUrl": "https://github.com/openfield/tinyparse/pull/427" }`
@@ -408,11 +412,12 @@ curl -X POST http://localhost:3000/api/analyses \
 
 ### POST /analyses/:id/rerun
 
-Пересчитать тот же коммит на текущих весах и параметрах правил (например, после настройки правила). Триггер анализа не меняется, в аудит пишется `analysis.rerun`. В M1 выполняется синхронно; код 202 сохранён, чтобы контракт не менялся с появлением очереди.
+Пересчитать тот же коммит на текущих весах и параметрах правил (например, после настройки правила). Триггер анализа не меняется, в аудит пишется `analysis.rerun`.
 
 - **Доступ:** владелец или admin.
-- **Ответ 202:** пересчитанный полный отчёт.
-- **Ошибки:** 400, 401, 403, 404, 409 `CONFLICT` (анализ уже в очереди или выполняется).
+- **Ответ 202 без очереди:** пересчитанный полный отчёт.
+- **Ответ 202 с очередью:** `{ "id": 42, "status": "QUEUED" }`, итог приходит по SSE.
+- **Ошибки:** 400, 401, 403, 404, 409 `CONFLICT` (анализ уже в очереди или выполняется), 503 `QUEUE_UNAVAILABLE`.
 
 ### GET /analyses/:id/history
 
@@ -447,6 +452,63 @@ curl -X POST http://localhost:3000/api/analyses \
 - **Ошибки:** 400 (неизвестный тон), 401, 403, 404, 409 `ANALYSIS_NOT_READY`.
 
 ---
+
+## Живой статус
+
+Четыре эндпоинта работают только с очередью; без неё отвечают 404 `FEATURE_DISABLED`. Браузерный `EventSource` не умеет передавать заголовок `Authorization`, поэтому JWT сначала меняется на одноразовый билет на 30 секунд, а билет кладётся в адрес потока. Повторно билет не принимается, билет одного анализа не подходит к другому и к потоку входящих.
+
+### POST /analyses/:id/stream-ticket
+
+- **Доступ:** владелец, владелец репозитория или admin (права проверяются здесь).
+- **Ответ 201:** `{ "ticket": "bJ3x0Gm2c1y7Qe5uWn8sVq4kRt6pLh9a", "expiresIn": 30 }`
+- **Ошибки:** 401, 403, 404.
+
+### GET /analyses/:id/events?ticket=
+
+- **Доступ:** по билету. **Ответ 200**, `Content-Type: text/event-stream`. **Ошибки:** 401 (нет билета, истёк, использован, чужой), 404.
+
+```bash
+TICKET=$(curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  http://localhost:3000/api/analyses/11/stream-ticket | jq -r .ticket)
+curl -N "http://localhost:3000/api/analyses/11/events?ticket=$TICKET"
+```
+
+```
+retry: 3000
+
+event: snapshot
+data: {"id":11,"status":"QUEUED","stage":"QUEUED","score":null,"verdict":null,"llmStatus":"DISABLED"}
+
+event: status
+data: {"id":11,"status":"RUNNING","stage":"FETCHING"}
+
+event: status
+data: {"id":11,"status":"RUNNING","stage":"ANALYZING"}
+
+event: status
+data: {"id":11,"status":"RUNNING","stage":"SAVING"}
+
+event: status
+data: {"id":11,"status":"DONE","stage":"DONE"}
+
+event: done
+data: {"id":11,"score":14,"verdict":"CLEAN","categoryPoints":{"llm":0,"diff":10,"author":0,"branch":0,"traces":0,"commits":0,"description":4}}
+
+event: llm
+data: {"id":11,"llmStatus":"DISABLED","score":14,"verdict":"CLEAN","categoryPoints":{"llm":0,"diff":10,"author":0,"branch":0,"traces":0,"commits":0,"description":4}}
+```
+
+После `llm` (или `failed { id, errorCode, errorMessage }`) сервер закрывает поток. Если анализ уже завершён, поток сразу отдаёт `snapshot`, `done`, `llm` и закрывается. Каждые 15 секунд приходит комментарий `: ping`.
+
+### POST /analyses/stream-ticket
+
+- **Доступ:** user. **Ответ 201:** `{ ticket, expiresIn: 30 }`. **Ошибки:** 401.
+
+### GET /analyses/events?ticket=
+
+Поток для списка анализов: `analysis.created { id, prKey, title, repository { id, fullName } }` при постановке в очередь и `analysis.updated { id, status, score, verdict }` при смене стадии и завершении. Получатели — создатель анализа, владелец репозитория и все админы. Сервер поток не закрывает.
+
+- **Доступ:** по билету. **Ответ 200** `text/event-stream`. **Ошибки:** 401.
 
 ## Репозитории
 
