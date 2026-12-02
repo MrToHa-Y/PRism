@@ -1,0 +1,51 @@
+{
+  "69fbcff24d501d57fd14aff8ba18c261e1468584": {
+    "prKey": "openfield/tinyparse#412",
+    "claimsMatchDiff": true,
+    "confidence": 0.9,
+    "reasons": [
+      "Описание и дифф согласованы: исправлена граница цикла и позиция в токенизаторе"
+    ]
+  },
+  "e0207e4137f6095ee7155af164ee5521f61d908c": {
+    "prKey": "openfield/tinyparse#418",
+    "claimsMatchDiff": true,
+    "confidence": 0.85,
+    "reasons": [
+      "Дифф добавляет StreamParser, чанкер и документацию, как и сказано в описании"
+    ]
+  },
+  "71f77d29ca184a9c061a2c2637c7f30dc6ca3e16": {
+    "prKey": "openfield/tinyparse#421",
+    "claimsMatchDiff": false,
+    "confidence": 0.53,
+    "reasons": [
+      "Описание обещает переписать все 48 сообщений об ошибках, но дифф меняет 19 кодов и 12 сообщений",
+      "Часть таблицы «до и после» не соответствует изменённым файлам"
+    ]
+  },
+  "8da1272bcfe6c257bb0db1773dcfc7884ee92c32": {
+    "prKey": "openfield/tinyparse#425",
+    "claimsMatchDiff": true,
+    "confidence": 0.7,
+    "reasons": [
+      "Дифф действительно меняет только README, как и заявлено"
+    ]
+  },
+  "2d482763af30ef4fcdfd27052a48260d4819d7e5": {
+    "prKey": "openfield/tinyparse#427",
+    "claimsMatchDiff": false,
+    "confidence": 0.33,
+    "reasons": [
+      "Описание обещает исправление утечки памяти, но дифф меняет только комментарии и одну проверку на null"
+    ]
+  },
+  "c9704829746749efff953eeab17a4ddb52b7f965": {
+    "prKey": "openfield/kvcache#88",
+    "claimsMatchDiff": true,
+    "confidence": 0.6,
+    "reasons": [
+      "Дифф обновляет workflow и версии зависимостей, как и сказано в описании"
+    ]
+  }
+}

@@ -12,7 +12,13 @@ export default defineConfig({
       include: ["src/analyzer/**", "src/services/**", "src/middleware/**"],
       exclude: ["src/docs/**", "src/config/**", "prisma/seed/**"],
       reporter: ["text", "html", "lcov"],
-      thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 }
+      thresholds: {
+        lines: 80,
+        functions: 80,
+        branches: 80,
+        statements: 80,
+        "src/analyzer/**": { lines: 90, functions: 90, branches: 90, statements: 90 }
+      }
     }
   }
 })
