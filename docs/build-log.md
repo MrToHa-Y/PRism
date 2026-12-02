@@ -274,3 +274,60 @@
 - Цитата в `PROMPT_INJECTION` — до 44 символов, чтобы не размножать саму инъекцию.
 
 **Дальше:** Фаза 7 — CRUD, статистика M1 и документация ТЗ (контрольная точка M1).
+
+## Фаза 7. CRUD, статистика M1 и документация ТЗ — контрольная точка M1 — 2026-12-02
+
+**Сделано**
+
+- Сервисы:
+  - `analysis-runner.service.js` — конвейер `FETCHING → ANALYZING → SAVING → LLM → DONE`; сигналы и скор пишутся одной транзакцией; ошибки дают `FAILED` с кодом;
+  - `analysis.service.js` — список с фильтрами, сортировкой и пагинацией; отчёт с `notTriggered`; создание по ссылке; решение; удаление; синхронный перезапуск; история; комментарий;
+  - `repository.service.js`, `rule.service.js` (без симулятора, с кэшем включённых правил, хешем и точностью правил), `trust.service.js`, `stats.service.js` (сводка без кэша и точность правил), `comment.service.js`, `demo.service.js`, `audit.service.js`, `llm.service.js`.
+- `integrations/llm`: `response-schema.js` (разбор и проверка ответа модели) и провайдер `cached`. Реальные провайдеры не подключались, сетевых вызовов LLM нет.
+- Контроллеры и маршруты: analyses, repositories, rules, trust, stats, demo; `POST /auth/demo-login` за флагом `DEMO_MODE`.
+- OpenAPI: пути вынесены в `src/docs/paths/`, общие помощники — в `src/docs/helpers.js`; описано 35 операций.
+- `seed/reference-analyses.js` прогоняет 6 эталонов через настоящий конвейер (фикстуры и `cached`), подключён в `seed/index.js`.
+- Тесты:
+  - интеграционные: analyses, repositories, rules, trust, stats, demo, `llm.service`, полный `rbac.test.js`;
+  - `contract.test.js`: каждый маршрут описан в OpenAPI, реальные ответы проходят Zod-схемы;
+  - юнит: `comment.service.test.js`;
+  - в `setup.js` добавлен сброс кэша правил.
+- Документация:
+  - корневой `README.md`, разделы 1–14 из 3.21.1;
+  - `docs/api.md` для эндпоинтов M1 с реальными примерами ответов;
+  - `docs/architecture.md` со схемами Mermaid;
+  - README папок `services`, `routes`, `docs`, `prisma`, `tests`, новый `integrations/llm`; правка в `docs/er-diagram.md`.
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| `npm test -w @prism/api` | 25 файлов, 375 тестов — зелёные; `@prism/shared` — 64 теста |
+| Покрытие analyzer, services, middleware ≥ 80% | 98,6% строк, 93,9% ветвей, 99,4% функций |
+| Ручной сценарий (отдельный экземпляр API на порту 3999, `GITHUB_MODE=fixtures`, `LLM_PROVIDER=cached`) | Регистрация 201 → вход 200 → `POST /api/analyses` с PR #5: 201 DONE, скор 78, SLOP, LLM DONE → `GET /api/analyses/:id`: 10 сигналов с правилами, 10 несработавших → решение 200 → комментарий 200 |
+| Ожидаемые ошибки | Без токена 401; user на `PATCH /api/rules/:id` 403; чужой анализ 403; повтор анализа 409 `ANALYSIS_EXISTS` с `analysisId`; повтор email 409 `EMAIL_TAKEN` |
+| Сид на dev-базе | 6 эталонов: 8 CLEAN, 14 CLEAN, 41 REVIEW, 66 SLOP, 78 SLOP, 72 SLOP |
+| `npm run lint`, `prettier --check .` | 0 ошибок |
+
+**Найдено и исправлено**
+
+- Эталон #427 из сида блокировал рабочий анализ того же коммита: любой пользователь получал 409 вместо 201. Уникальный ключ анализа стал `[repositoryId, prNumber, headSha, isReference]`, миграция `20261202230000_analysis_unique_with_reference`.
+- Склонение «2 анализов» в 409 `REPOSITORY_HAS_ANALYSES`.
+- Английские стандартные сообщения Zod: в `@prism/shared` включена русская локаль `z.config(z.locales.ru())`.
+- `llmOpinion.cached` теперь `true` для провайдера сохранённых ответов.
+
+**Решения и отступления от ТЗ**
+
+- Анализ и перезапуск всегда синхронные, даже при `QUEUE_ENABLED=true`: очередь появится в фазе 8. `rerun` отвечает 202, чтобы контракт не менялся.
+- LLM — только провайдер `cached`. При другом `LLM_PROVIDER` статус `DISABLED`. Реальный провайдер (бесплатный Gemini) — фаза 11.
+- Частичный уникальный индекс (`WHERE isReference = false`) Prisma 6 не описывает в схеме, а ручной SQL давал бы дрейф при следующих миграциях. Поэтому `isReference` включён в составной ключ.
+- Медиана длительности в сводке считается в JavaScript, а не через `percentile_cont`.
+- LLM-мнение только повышает скор (`max`); при выключенном правиле мнение сохраняется без сигнала.
+- Миграция создана через `prisma migrate diff`: `migrate dev` отказывается работать в неинтерактивном окружении.
+
+**Замечания**
+
+- Запущенный `npm run dev` держит файл движка Prisma, поэтому `prisma generate` не смог заменить DLL. Встроенная схема клиента обновилась, а сам движок той же версии не менялся. После перезапуска `npm run dev` всё подхватится.
+- В dev-базе остался пользователь `manual-…@prism.local` с одним анализом PR #5 после ручной проверки.
+
+**Дальше:** Фаза 8 — Redis, очередь BullMQ, воркер и SSE.

@@ -1,0 +1,422 @@
+# PRism
+
+**Объяснимая сортировка входящих пул-реквестов: PRism раскладывает PR на спектр сигналов и показывает мейнтейнеру, какие из них похожи на низкокачественный ИИ-вклад и почему.**
+
+![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Node.js 24](https://img.shields.io/badge/node-24-339933) ![Status: M1](https://img.shields.io/badge/status-M1%20API-7c3aed)
+
+> Состояние проекта — контрольная точка **M1**: готовы REST API, движок из 20 правил, скоринг, CRUD, статистика и документация API. Анимация призмы, бейджи CI и покрытия, ссылка на живой сайт и скриншоты появятся вместе с веб-кабинетом и деплоем (фазы 13–17).
+
+Курсовая работа, Хекслет Колледж.
+
+## Что это и зачем
+
+В открытые репозитории всё чаще приходят пул-реквесты, сгенерированные ИИ-агентами без понимания проекта: многословные описания из шаблонных фраз, «исправления» несуществующих багов, комментарии к каждой строке, правки CI от аккаунтов возрастом в неделю. Такой вклад называют ИИ-слопом. Каждый такой PR отнимает у мейнтейнера время на чтение, проверку и вежливый отказ, а для небольших проектов поток слопа становится заметной нагрузкой.
+
+Простые решения здесь не работают. Запретить ИИ нельзя и не нужно: многие хорошие PR написаны с помощью Copilot или Claude. Автоматически закрывать подозрительные PR опасно: ложное срабатывание оттолкнёт нового контрибьютора. Детектор «текст написан ИИ» ненадёжен и ничего не объясняет.
+
+PRism решает задачу иначе. Он не выносит приговор, а **сортирует**: проверяет PR по 20 открытым правилам (автор, описание, коммиты, дифф, ветка, следы агентов, второе мнение LLM), складывает баллы в скор от 0 до 100 и показывает каждое сработавшее правило с доказательством. Решение всегда принимает человек, а PRism помогает решить быстрее, сохраняет решение для статистики точности правил и готовит вежливый комментарий автору.
+
+## Возможности
+
+Статус: ✓ — готово в M1, ◌ — следующие фазы.
+
+**Анализ PR**
+
+- ✓ Анализ по ссылке на PR: контекст из GitHub, 20 правил, скор, вердикт CLEAN / REVIEW / SLOP.
+- ✓ Доказательство и совет для каждого сработавшего правила; список правил, которые проверялись и не сработали.
+- ✓ Следы ИИ-агентов (Co-Authored-By, подписи, ветки агентов) — показываются, но не штрафуются.
+- ✓ Второе мнение LLM о соответствии описания диффу, только в сторону повышения скора (в M1 — сохранённые ответы, без сети).
+- ✓ История PR по коммитам, перезапуск анализа на текущих весах.
+- ✓ Режим фикстур: всё работает без интернета и ключей на 6 эталонных PR.
+- ◌ Очередь и воркер, live-статус анализа (фаза 8); GitHub App, автоанализ по вебхукам, Check Run (фаза 10); реальный LLM-провайдер с бюджетом (фаза 11).
+
+**Работа мейнтейнера**
+
+- ✓ Входящие: список анализов с фильтрами по вердикту, скору, автору, решению, репозиторию и поиском.
+- ✓ Решение по анализу (подтверждённый слоп, ложное срабатывание, принято) с заметкой.
+- ✓ Черновик вежливого комментария автору в трёх тонах.
+- ✓ Репозитории со своими порогами вердиктов.
+- ✓ Списки доверия: VOUCHED снимает авторские правила, DENOUNCED даёт скор 100.
+
+**Прозрачность и настройка**
+
+- ✓ Публичный каталог правил с советами, как не попасть под правило.
+- ✓ Настройка весов и параметров правил (admin) с журналом аудита.
+- ✓ Статистика: вердикты, решения, доля ложных срабатываний, топ сигналов, гистограмма скоров; точность каждого правила по решениям.
+- ✓ Публичные демо-отчёты без входа.
+- ◌ Симулятор весов «что если», тренды, профиль автора, журнал аудита в интерфейсе, состояние системы, метрики (фаза 12).
+
+**Пользователи и безопасность**
+
+- ✓ Регистрация, вход по JWT, роли USER и ADMIN, смена пароля, управление ролями.
+- ✓ Чужие анализы и репозитории закрыты (403), все входные данные проверяются схемами.
+- ◌ Refresh-токены с ротацией и список сессий (фаза 9).
+- ◌ Веб-кабинет на React (фазы 13–15).
+
+## Стек
+
+| Технология                       | Зачем                                                                                     |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
+| Node.js 24, npm workspaces       | Один язык на сервере и клиенте, монорепозиторий из трёх пакетов                           |
+| Express 5                        | REST API; асинхронные ошибки обработчиков ловятся без обёрток                             |
+| PostgreSQL 17 + Prisma 6         | Реляционные данные с транзакциями; схема и миграции в одном месте, защита от SQL-инъекций |
+| Zod 4 (`packages/shared`)        | Одни и те же схемы проверяют запросы в API и формы во фронтенде                           |
+| zod-to-openapi + Swagger UI      | Документация OpenAPI 3.1 строится из тех же схем и не расходится с кодом                  |
+| JSON Web Token, bcrypt           | Авторизация без сессий на сервере, безопасное хранение паролей                            |
+| Octokit                          | Клиент GitHub API в live-режиме                                                           |
+| helmet, express-rate-limit, pino | Заголовки безопасности, лимиты запросов, структурные логи с `requestId`                   |
+| Vitest 3 + Supertest             | Юнит-тесты движка и интеграционные HTTP-тесты на настоящей базе                           |
+| Redis 7 + BullMQ                 | Очередь анализов и воркер (фаза 8)                                                        |
+| React + Vite, CSS Modules        | Веб-кабинет (фазы 13–15)                                                                  |
+| Docker Compose                   | PostgreSQL и Redis одной командой для разработки                                          |
+| ESLint, Prettier                 | Единый стиль кода                                                                         |
+
+## Архитектура
+
+```mermaid
+flowchart LR
+  web["apps/web<br/>React + Vite"] -- "JSON, Bearer JWT" --> api
+  subgraph api["apps/api (Express 5)"]
+    direction TB
+    mw["middleware: requestId, helmet, лимиты,<br/>requireAuth, requireRole, validate"]
+    routes["routes → controllers"]
+    services["services"]
+    runner["analysis-runner"]
+    analyzer["analyzer: 20 правил, скоринг"]
+    mw --> routes --> services --> runner --> analyzer
+  end
+  runner --> gh["GitHub-клиент<br/>fixtures | live"]
+  runner --> llm["LLM-провайдер<br/>cached"]
+  services --> db[("PostgreSQL 17")]
+  shared["packages/shared<br/>Zod-схемы"] -.-> web
+  shared -.-> api
+```
+
+Запрос проходит слои сверху вниз: middleware → маршрут → контроллер → сервис → движок. Движок — чистые функции без базы и сети, поэтому правила проверяются быстрыми юнит-тестами. Подробно, со схемой выполнения анализа: [`docs/architecture.md`](docs/architecture.md).
+
+## Требования
+
+- **Node.js 24** и npm 11.
+- **Docker** с Compose: в нём запускаются PostgreSQL 17 (порт 5433) и Redis 7 (порт 6379). Можно обойтись локальными PostgreSQL 17 и Redis 7, тогда поправьте `DATABASE_URL` и `REDIS_URL` в `apps/api/.env`.
+- Git.
+
+**Windows**
+
+1. Node.js 24 — установщик с [nodejs.org](https://nodejs.org/) (LTS) или `winget install OpenJS.NodeJS.LTS`.
+2. Docker Desktop — [docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop/), при установке включите WSL 2. После установки запустите Docker Desktop.
+3. Git — `winget install Git.Git`.
+
+**macOS**
+
+1. `brew install node@24 git`
+2. Docker Desktop для Mac или `brew install --cask docker`, затем запустите приложение.
+
+**Linux (Ubuntu / Debian)**
+
+1. Node.js 24 через [nvm](https://github.com/nvm-sh/nvm): `nvm install 24`.
+2. Docker Engine и плагин Compose по [инструкции Docker](https://docs.docker.com/engine/install/), добавьте пользователя в группу `docker`.
+
+Проверка: `node -v` (v24.x), `docker compose version`.
+
+## Быстрый старт
+
+```bash
+git clone <адрес репозитория> PRism
+cd PRism
+npm install
+npm run setup
+npm run dev
+```
+
+`npm run setup` делает всё, что нужно для первого запуска:
+
+1. создаёт `apps/api/.env` из `.env.example` и генерирует случайный `JWT_SECRET` (если `.env` уже есть, только добавляет недостающие переменные);
+2. поднимает PostgreSQL и Redis: `docker compose -f infra/docker-compose.dev.yml up -d --wait`;
+3. применяет миграции и запускает сид: 2 демо-аккаунта, 20 правил, 3 репозитория и 6 эталонных анализов.
+
+`npm run dev` запускает API, воркер и веб-кабинет одновременно.
+
+| Что         | Адрес                          |
+| ----------- | ------------------------------ |
+| API         | http://localhost:3000/api      |
+| Swagger UI  | http://localhost:3000/api/docs |
+| Веб-кабинет | http://localhost:5173          |
+
+Проверка, что всё работает:
+
+```bash
+curl http://localhost:3000/api/health
+curl http://localhost:3000/api/demo/analyses
+```
+
+По умолчанию проект работает в режиме фикстур (`GITHUB_MODE=fixtures`, `LLM_PROVIDER=cached`): интернет и ключи не нужны. Анализировать можно 6 эталонных PR:
+
+| PR                                                | Что это                                             | Скор | Вердикт |
+| ------------------------------------------------- | --------------------------------------------------- | ---- | ------- |
+| `https://github.com/openfield/tinyparse/pull/412` | Небольшой фикс человека                             | 8    | CLEAN   |
+| `https://github.com/openfield/tinyparse/pull/418` | Большая фича человека                               | 14   | CLEAN   |
+| `https://github.com/openfield/tinyparse/pull/421` | PR с помощью Copilot                                | 41   | REVIEW  |
+| `https://github.com/openfield/tinyparse/pull/425` | Косметика README от аккаунта, рассылающего PR       | 66   | SLOP    |
+| `https://github.com/openfield/tinyparse/pull/427` | «Фикс утечки», который добавляет только комментарии | 78   | SLOP    |
+| `https://github.com/openfield/kvcache/pull/88`    | Правка CI с инъекцией промпта                       | 72   | SLOP    |
+
+## Демо одной командой
+
+`npm run demo` поднимет весь проект в контейнерах (API, воркер, веб, PostgreSQL, Redis, Caddy) на http://localhost:8080 без интернета. Файл `infra/docker-compose.demo.yml` появится в фазе 16; до этого используйте быстрый старт выше.
+
+## Переменные окружения
+
+Файл `apps/api/.env` (образец — `apps/api/.env.example`). Значения проверяет схема в `apps/api/src/config/env.js`: при ошибке сервер не стартует и называет переменную, не показывая её значение.
+
+| Переменная                                                                                             | По умолчанию                                         | Назначение                                                     |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | -------------------------------------------------------------- |
+| `NODE_ENV`                                                                                             | `development`                                        | `development` / `test` / `production`                          |
+| `PORT`                                                                                                 | `3000`                                               | Порт API                                                       |
+| `APP_URL`                                                                                              | `http://localhost:5173`                              | Адрес фронтенда (ссылки в комментариях и Check Run)            |
+| `CORS_ORIGIN`                                                                                          | `http://localhost:5173`                              | Разрешённые Origin через запятую                               |
+| `TRUST_PROXY`                                                                                          | `false`                                              | `true` за обратным прокси, чтобы лимиты видели настоящий IP    |
+| `DATABASE_URL`                                                                                         | `postgresql://prism:prism@localhost:5433/prism`      | PostgreSQL                                                     |
+| `DATABASE_URL_TEST`                                                                                    | `postgresql://prism:prism@localhost:5433/prism_test` | Тестовая база (имя обязано содержать `test`)                   |
+| `REDIS_URL`                                                                                            | `redis://localhost:6379`                             | Пусто — работа без Redis                                       |
+| `JWT_SECRET`                                                                                           | — (обязательно, от 32 символов)                      | Подпись access JWT; `npm run setup` генерирует его             |
+| `ACCESS_TOKEN_TTL`                                                                                     | `15m`                                                | Срок access-токена при включённом refresh                      |
+| `ACCESS_TOKEN_TTL_NO_REFRESH`                                                                          | `1h`                                                 | Срок access-токена без refresh                                 |
+| `REFRESH_TOKEN_TTL_DAYS`                                                                               | `30`                                                 | Срок refresh-токена (фаза 9)                                   |
+| `BCRYPT_COST`                                                                                          | `12`                                                 | Стоимость bcrypt (в тестах 4)                                  |
+| `GITHUB_MODE`                                                                                          | `fixtures`                                           | `fixtures` — сохранённые ответы, `live` — настоящий GitHub     |
+| `GITHUB_TOKEN`                                                                                         | пусто                                                | Личный токен для live-режима (лимит 5000 запросов в час)       |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY_PATH`, `GITHUB_WEBHOOK_SECRET`, `SMEE_URL` | пусто, `./secrets/github-app.pem`                    | GitHub App и вебхуки (фаза 10)                                 |
+| `LLM_PROVIDER`                                                                                         | `cached`                                             | `cached` / `openai` (OpenAI и Gemini) / `anthropic` / `ollama` |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`                                                             | `https://api.openai.com/v1`, пусто, `gpt-4o-mini`    | Настройки реального провайдера (фаза 11)                       |
+| `LLM_DAILY_LIMIT`                                                                                      | `200`                                                | Запросов к LLM в сутки                                         |
+| `LLM_TIMEOUT_MS`                                                                                       | `20000`                                              | Таймаут запроса к LLM                                          |
+| `AUTH_REFRESH`                                                                                         | `true`                                               | Флаг refresh-токенов и сессий                                  |
+| `GITHUB_APP`                                                                                           | `false`                                              | Флаг GitHub App и вебхуков                                     |
+| `QUEUE_ENABLED`                                                                                        | `true`                                               | Флаг очереди; в M1 анализ всегда синхронный                    |
+| `LLM_ENABLED`                                                                                          | `true`                                               | Флаг второго мнения LLM                                        |
+| `CHECK_RUNS`                                                                                           | `false`                                              | Флаг Check Run в GitHub                                        |
+| `METRICS_ENABLED`                                                                                      | `true`                                               | Флаг `/metrics`                                                |
+| `DEMO_MODE`                                                                                            | `false`                                              | Вход демо-мейнтейнером одной кнопкой                           |
+| `SEED_DEMO_HISTORY`                                                                                    | `true`                                               | История за 60 дней в сиде (фаза 12)                            |
+| `RETENTION_DAYS`                                                                                       | `180`                                                | Удаление анализов без решения старше N дней (фаза 12)          |
+| `WORKER_CONCURRENCY`                                                                                   | `2`                                                  | Параллельность воркера                                         |
+| `LOG_LEVEL`                                                                                            | `info`                                               | Уровень логов pino                                             |
+
+Пресеты LLM лежат в `.env.example` закомментированными блоками. Для Gemini используйте только бесплатный уровень Google AI Studio: проект без привязанного платёжного аккаунта не может выставить счёт.
+
+## База данных
+
+Схема — `apps/api/prisma/schema.prisma`, 8 моделей: `User`, `Repository`, `Analysis`, `AnalysisSignal`, `Rule`, `TrustEntry`, `RefreshToken`, `AuditLog`. Центральная сущность с полным CRUD — `Analysis`: один анализ проверяет один коммит PR и состоит из сигналов правил.
+
+```bash
+npm run db:migrate -w @prism/api   # новая миграция после изменения схемы
+npm run db:deploy -w @prism/api    # применить миграции
+npm run db:seed -w @prism/api      # сид (идемпотентный: можно запускать повторно)
+npm run db:reset -w @prism/api     # удалить данные, применить миграции, запустить сид
+npx prisma studio                  # веб-интерфейс к базе (из apps/api)
+```
+
+Эталонные анализы в сиде не записаны руками: сид прогоняет их через настоящий конвейер на фикстурах, поэтому демо всегда совпадает с работой движка.
+
+```mermaid
+erDiagram
+  User ||--o{ RefreshToken : "сессии"
+  User |o--o{ Repository : "добавил"
+  User |o--o{ Analysis : "запустил"
+  User |o--o{ Analysis : "решил"
+  User |o--o{ TrustEntry : "внёс"
+  User |o--o{ AuditLog : "действовал"
+  Repository ||--o{ Analysis : "содержит"
+  Analysis ||--o{ AnalysisSignal : "состоит из"
+  Rule ||--o{ AnalysisSignal : "породило"
+
+  User {
+    Int id PK
+    String email UK
+    Role role
+    String passwordHash
+  }
+  Repository {
+    Int id PK
+    String fullName UK
+    Int reviewThreshold
+    Int slopThreshold
+    Int addedById FK
+  }
+  Analysis {
+    Int id PK
+    Int repositoryId FK
+    Int prNumber
+    String headSha
+    Int score
+    Verdict verdict
+    Decision decision
+    Boolean isReference
+  }
+  AnalysisSignal {
+    Int id PK
+    Int analysisId FK
+    Int ruleId FK
+    Float strength
+    Float points
+    String evidence
+  }
+  Rule {
+    Int id PK
+    String code UK
+    String category
+    Int weight
+    Boolean enabled
+    Json params
+  }
+  TrustEntry {
+    Int id PK
+    String login UK
+    TrustStatus status
+    String reason
+  }
+  RefreshToken {
+    Int id PK
+    String tokenHash UK
+    String familyId
+    Int userId FK
+  }
+  AuditLog {
+    Int id PK
+    Int actorId FK
+    String action
+    String entity
+    Json before
+    Json after
+  }
+```
+
+Полная диаграмма со всеми полями и объяснение ограничений — [`docs/er-diagram.md`](docs/er-diagram.md).
+
+## Аутентификация
+
+1. Регистрация: `POST /api/auth/register` с `{ email, name, password }`. Роль всегда USER, поле `role` в теле даёт 400.
+2. Вход: `POST /api/auth/login` с `{ email, password }` возвращает `accessToken` (JWT, 15 минут при включённом refresh, иначе 1 час).
+3. Каждый защищённый запрос передаёт заголовок `Authorization: Bearer <accessToken>`.
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"maintainer@prism.local","password":"Demo12345!"}' | node -pe "JSON.parse(require('fs').readFileSync(0)).accessToken")
+
+curl http://localhost:3000/api/auth/me -H "Authorization: Bearer $TOKEN"
+```
+
+В Swagger UI нажмите **Authorize** и вставьте токен.
+
+Роль записана в токене: смена роли действует со следующего входа. Refresh-токен в httpOnly-cookie `prism_rt` с ротацией и списком сессий появится в фазе 9.
+
+**Демо-аккаунты** (создаёт сид):
+
+| Email                    | Пароль        | Роль  |
+| ------------------------ | ------------- | ----- |
+| `admin@prism.local`      | `Admin12345!` | ADMIN |
+| `maintainer@prism.local` | `Demo12345!`  | USER  |
+
+При `DEMO_MODE=true` вход мейнтейнером доступен без пароля: `POST /api/auth/demo-login`.
+
+## Права доступа
+
+| Действие                                                 | guest | user                      | admin |
+| -------------------------------------------------------- | ----- | ------------------------- | ----- |
+| Регистрация, вход, правила, демо-отчёты, health, Swagger | да    | да                        | да    |
+| Создать анализ, добавить репозиторий                     | 401   | да                        | да    |
+| Читать, решать, удалять, перезапускать анализ            | 401   | только свои (чужой → 403) | любые |
+| Настройки репозитория                                    | 401   | только свои (чужой → 403) | любые |
+| Удалить репозиторий                                      | 401   | 403                       | да    |
+| Веса правил, симулятор, точность                         | 401   | 403                       | да    |
+| Список доверия                                           | 401   | 403                       | да    |
+| Пользователи и роли, аудит, состояние системы            | 401   | 403                       | да    |
+| Свои сессии                                              | 401   | да                        | да    |
+
+«Свой» анализ — тот, что пользователь запустил сам, или анализ в репозитории, который он добавил. Чужой анализ даёт именно 403, а не 404: так требует ТЗ.
+
+Проверка:
+
+```bash
+# 401: нет токена
+curl -i http://localhost:3000/api/analyses
+# {"error":{"code":"UNAUTHORIZED","message":"Требуется авторизация","requestId":"..."}}
+
+# 403: обычный пользователь меняет вес правила
+curl -i -X PATCH http://localhost:3000/api/rules/1 \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"weight":1}'
+# {"error":{"code":"FORBIDDEN","message":"Недостаточно прав","requestId":"..."}}
+
+# 403: чужой анализ (эталонные анализы принадлежат мейнтейнеру, войдите другим пользователем)
+curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TOKEN"
+```
+
+Полную матрицу проверяет `apps/api/tests/integration/rbac.test.js`.
+
+## Эндпоинты
+
+Все пути под `/api`. Подробно, с параметрами, примерами и кодами ошибок — [`docs/api.md`](docs/api.md); интерактивно — Swagger UI `/api/docs`.
+
+| Метод и путь                                   | Назначение                           | Доступ           |
+| ---------------------------------------------- | ------------------------------------ | ---------------- |
+| `GET /health`, `GET /ready`                    | Процесс жив; база и Redis отвечают   | guest            |
+| `GET /config`                                  | Фича-флаги, режим GitHub, версия     | guest            |
+| `POST /auth/register`                          | Регистрация                          | guest            |
+| `POST /auth/login`                             | Вход, access JWT                     | guest            |
+| `POST /auth/demo-login`                        | Вход демо-мейнтейнером (`DEMO_MODE`) | guest            |
+| `GET /auth/me`                                 | Текущий пользователь                 | user             |
+| `PATCH /auth/password`                         | Смена пароля                         | user             |
+| `GET /users`                                   | Пользователи                         | admin            |
+| `PATCH /users/me`                              | Своё имя                             | user             |
+| `PATCH /users/:id/role`                        | Смена роли                           | admin            |
+| `GET /analyses`                                | Список с фильтрами и пагинацией      | user             |
+| `POST /analyses`                               | Анализ по ссылке на PR               | user             |
+| `GET /analyses/:id`                            | Полный отчёт                         | владелец / admin |
+| `PATCH /analyses/:id`                          | Решение и заметка                    | владелец / admin |
+| `DELETE /analyses/:id`                         | Удаление (сигналы каскадом)          | владелец / admin |
+| `POST /analyses/:id/rerun`                     | Перезапуск на текущих весах          | владелец / admin |
+| `GET /analyses/:id/history`                    | Анализы PR по коммитам               | владелец / admin |
+| `GET /analyses/:id/comment`                    | Вежливый комментарий автору          | владелец / admin |
+| `GET /repositories`                            | Репозитории                          | user             |
+| `POST /repositories`                           | Добавить репозиторий                 | user             |
+| `GET /repositories/:id`                        | Репозиторий и последние анализы      | владелец / admin |
+| `PATCH /repositories/:id`                      | Пороги и настройки                   | владелец / admin |
+| `DELETE /repositories/:id`                     | Удалить                              | admin            |
+| `GET /rules`, `GET /rules/:id`                 | Каталог правил                       | guest            |
+| `PATCH /rules/:id`                             | Вес, включение, параметры            | admin            |
+| `GET/POST /trust`, `PATCH/DELETE /trust/:id`   | Списки доверия                       | admin            |
+| `GET /stats/overview`                          | Сводка за период                     | user             |
+| `GET /stats/rules`                             | Точность правил                      | admin            |
+| `GET /demo/analyses`, `GET /demo/analyses/:id` | Эталонные отчёты                     | guest            |
+| `GET /docs`, `GET /docs.json`                  | Swagger UI и OpenAPI                 | guest            |
+
+Остальные эндпоинты ТЗ (сессии, SSE, симулятор, тренды, профиль автора, поиск, аудит, GitHub App, вебхуки, состояние системы, метрики) добавляются в фазах 8–12.
+
+## Как работает анализ
+
+1. **Контекст.** Клиент GitHub собирает PR, файлы диффа, коммиты, профиль автора и его активность за сутки ([`apps/api/src/integrations/github`](apps/api/src/integrations/github/README.md)). В режиме фикстур те же данные берутся из `apps/api/fixtures/github`.
+2. **Правила.** 20 правил в 7 категориях — автор, описание, коммиты, дифф, ветка, следы ИИ, LLM. Каждое правило возвращает силу сигнала от 0 до 1 и доказательство, например «17 PR в 14 репозиториев за сутки (порог 10)». Ошибка одного правила не роняет анализ. Каталог правил публичный: `GET /api/rules` ([`apps/api/src/analyzer`](apps/api/src/analyzer/README.md)).
+3. **Формула.** `баллы = вес × сила`, скор — сумма баллов, ограниченная 100. Веса по умолчанию от 0 до 20, администратор настраивает их без изменения кода.
+4. **Вердикт** по порогам репозитория (по умолчанию 30 и 60): CLEAN — ниже 30, REVIEW — от 30 до 59, SLOP — от 60.
+5. **Доверие.** Автор в списке VOUCHED проверяется без авторских правил; автор в списке DENOUNCED получает скор 100 с указанной причиной.
+6. **Второе мнение LLM.** Модель отвечает, совпадает ли описание с реальным диффом. Ответ превращается в сигнал правила `LLM_DESC_MISMATCH` и может только **повысить** скор: описание, которое «уговаривает» модель, оценку не снизит, а правило `PROMPT_INJECTION` такие попытки ловит. В M1 используются сохранённые ответы (`LLM_PROVIDER=cached`), сетевых запросов нет ([`apps/api/src/integrations/llm`](apps/api/src/integrations/llm/README.md)).
+7. **Следы ИИ** (Co-Authored-By: Claude, ветки `copilot/…`) показываются бейджами и дают 0 баллов: пользоваться ИИ не запрещено.
+8. **Решение и обратная связь.** Мейнтейнер отмечает «подтверждённый слоп», «ложное срабатывание» или «принято». По решениям считается точность каждого правила (`GET /api/stats/rules`), по ней администратор корректирует веса.
+
+Конвейер выполнения по стадиям, обработка ошибок и транзакции описаны в [`apps/api/src/services/README.md`](apps/api/src/services/README.md).
+
+## Тесты
+
+```bash
+npm test -w @prism/api                 # 375 тестов API (нужны контейнеры из npm run setup)
+npm run test:coverage -w @prism/api    # с покрытием, порог 80% для analyzer, services, middleware
+npm test -w @prism/shared              # тесты общих схем
+npm run lint                           # ESLint
+```
+
+Интеграционные тесты работают с отдельной базой `prism_test`, очищают её перед каждым тестом и никогда не трогают рабочую. Подробно — [`apps/api/tests/README.md`](apps/api/tests/README.md).
+
+## Лицензия
+
+MIT, © 2026 MrToHa. См. [`LICENSE`](LICENSE).

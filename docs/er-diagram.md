@@ -153,7 +153,7 @@ erDiagram
 ## Ограничения и индексы
 
 - `User.email`, `User.githubLogin`, `Repository.fullName`, `Repository.githubRepoId`, `Rule.code`, `TrustEntry.login`, `RefreshToken.tokenHash` — уникальные.
-- `Analysis @@unique([repositoryId, prNumber, headSha])` — один коммит PR анализируется один раз. Повтор даёт Prisma `P2002` → ответ 409.
+- `Analysis @@unique([repositoryId, prNumber, headSha, isReference])` — один коммит PR анализируется один раз (эталон из сида не мешает рабочему анализу того же коммита). Повтор даёт Prisma `P2002` → ответ 409 `ANALYSIS_EXISTS`.
 - `AnalysisSignal @@unique([analysisId, ruleId])` — одно правило даёт не больше одного сигнала на анализ.
 - Индексы `Analysis(repositoryId, createdAt)`, `authorLogin`, `prKey`, `status`, `createdById`, `createdAt` нужны для списка Входящих, фильтров, профиля автора и статистики за период.
 - Индексы `AuditLog(createdAt)`, `(entity, entityId)`, `actorId` нужны для фильтров журнала аудита.

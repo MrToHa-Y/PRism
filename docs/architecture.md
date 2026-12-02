@@ -1,0 +1,125 @@
+# Архитектура PRism
+
+PRism — монорепозиторий на npm workspaces из трёх пакетов и инфраструктуры в Docker.
+
+| Пакет             | Что внутри                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `apps/api`        | REST API на Express 5, движок правил, конвейер анализа, Prisma 6, воркер очереди       |
+| `apps/web`        | Веб-кабинет на React + Vite                                                            |
+| `packages/shared` | Общие Zod-схемы, перечисления, веса правил, разбор ссылок на PR — для API и фронтенда |
+
+## Общая схема
+
+```mermaid
+flowchart LR
+  subgraph client["Браузер"]
+    web["apps/web<br/>React + Vite"]
+    swagger["Swagger UI<br/>/api/docs"]
+  end
+
+  subgraph api["apps/api (Node.js 24, Express 5)"]
+    direction TB
+    mw["middleware<br/>requestId · helmet · CORS · лимиты<br/>requireAuth · requireRole · validate"]
+    routes["routes → controllers"]
+    services["services<br/>analysis · repository · rule · trust<br/>stats · comment · audit · access"]
+    runner["analysis-runner<br/>FETCHING → ANALYZING → SAVING → LLM → DONE"]
+    analyzer["analyzer<br/>context · 20 правил · engine · scoring · traces"]
+    mw --> routes --> services --> runner --> analyzer
+  end
+
+  subgraph integrations["Интеграции"]
+    gh["GitHub-клиент<br/>fixtures | live (Octokit)"]
+    llm["LLM-провайдер<br/>cached | Gemini (фаза 11)"]
+  end
+
+  shared["packages/shared<br/>Zod-схемы, веса, перечисления"]
+  db[("PostgreSQL 17<br/>Prisma 6")]
+  redis[("Redis 7<br/>очередь и лимиты (фаза 8)")]
+  worker["worker<br/>BullMQ (фаза 8)"]
+  github(("GitHub API"))
+
+  web -- "HTTPS JSON, Bearer JWT" --> mw
+  swagger --> mw
+  runner --> gh --> github
+  runner --> llm
+  services --> db
+  runner --> db
+  worker -. "тот же runAnalysisPipeline" .-> runner
+  worker --- redis
+  shared -. "схемы запросов и ответов" .-> web
+  shared -. "валидация и OpenAPI" .-> api
+```
+
+Сплошные стрелки работают с контрольной точки M1 (фаза 7). Пунктиром показаны части следующих фаз: очередь и воркер (фаза 8), реальный LLM-провайдер (фаза 11).
+
+## Слои API
+
+Запрос проходит слои строго сверху вниз, и каждый слой знает только о нижнем:
+
+1. **middleware** — общая обработка любого запроса: `requestId` (идентификатор в заголовке и логах), `helmet`, CORS, лимиты запросов, разбор JSON. Для защищённых маршрутов: `requireAuth` (401), `requireRole` (403), `validate` (400 по Zod-схеме из `@prism/shared`).
+2. **routes** — таблица «метод + путь → цепочка middleware → контроллер».
+3. **controllers** — достают `req.valid` и `req.user`, вызывают сервис, выбирают HTTP-статус. Логики нет.
+4. **services** — бизнес-правила и работа с базой. Не знают про HTTP; ошибку сообщают через `HttpError` с кодом (`ANALYSIS_EXISTS`, `FORBIDDEN`…), её превращает в ответ единый обработчик ошибок.
+5. **analyzer** — чистые функции без базы и сети: контекст PR на входе, сигналы и скор на выходе. Поэтому 20 правил и формулу проверяют быстрые юнит-тесты.
+
+Благодаря такому делению один и тот же сервис вызывают контроллер, сид, тесты, а с фазы 8 — воркер очереди.
+
+## Как выполняется анализ
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor M as Мейнтейнер
+  participant API as POST /api/analyses
+  participant S as analysis.service
+  participant R as analysis-runner
+  participant G as GitHub-клиент
+  participant E as analyzer
+  participant L as LLM-провайдер
+  participant DB as PostgreSQL
+
+  M->>API: { prUrl } + Bearer JWT
+  API->>S: createManual(user, body)
+  S->>G: getPull(owner, repo, number)
+  S->>DB: найти или создать Repository, создать Analysis
+  Note over S,DB: повтор того же коммита → P2002 → 409 ANALYSIS_EXISTS
+  S->>R: runAnalysisPipeline(id)
+  R->>DB: stage = FETCHING
+  R->>G: PR, файлы, коммиты, автор, активность
+  R->>DB: stage = ANALYZING
+  R->>DB: статус доверия автора, включённые правила
+  R->>E: runEngine(ctx, rules) и computeScore
+  R->>DB: stage = SAVING, сигналы и скор одной транзакцией
+  R->>L: описание и дифф (cached: ответ по headSha)
+  L-->>R: { claimsMatchDiff, confidence, reasons }
+  R->>DB: сигнал LLM, score = max(старый, новый), stage = DONE
+  S-->>API: полный отчёт
+  API-->>M: 201 { score: 78, verdict: "SLOP", signals: [...] }
+```
+
+Ключевые свойства:
+
+- **Объяснимость.** Скор — сумма баллов правил, у каждого сигнала есть доказательство (`evidence`) и совет (`howToAvoid`). Отчёт показывает и несработавшие правила.
+- **LLM только повышает скор.** Ответ модели — дополнительный сигнал, итог берётся как `max`. Текст описания, который пытается «уговорить» модель, не снизит оценку правил; отдельное правило `PROMPT_INJECTION` такие попытки ищет.
+- **Ошибки не ломают анализ.** Исключение в одном правиле даёт сигнал `ERROR`, остальные правила считаются. Сбой LLM даёт `llmStatus = FAILED` при готовом скоре. Сбой GitHub переводит анализ в `FAILED` с понятным кодом.
+- **Режим фикстур.** Клиент GitHub в режиме `fixtures` читает сохранённые ответы из `apps/api/fixtures/github`, а LLM-провайдер `cached` — сохранённые мнения. Проект полностью работает без интернета и ключей, на этом построены тесты, сид и демо.
+
+## Данные
+
+Восемь моделей Prisma, центральная — `Analysis` с сигналами `AnalysisSignal`. ER-диаграмма и объяснение связей — в [`er-diagram.md`](er-diagram.md).
+
+- Дифф в базе не хранится: в `metrics` только числа, в `evidence` — короткие цитаты.
+- Сохраняются и сила сигнала (`strength`, 0–1), и баллы (`points`): симулятор весов (фаза 11) пересчитает скор без обращения к GitHub.
+- Каждое изменение настроек, решение и удаление пишется в `AuditLog` в той же транзакции.
+
+## Безопасность
+
+- Пароли — bcrypt; `passwordHash` не выбирается из базы (`publicUserSelect`), а тестовый помощник `api()` проверяет каждый ответ на отсутствие секретных полей.
+- Access JWT с алгоритмом HS256 и аудиторией `prism:access`; роль берётся из токена.
+- Доступ к анализам и репозиториям собран в `access.service.js`: списки фильтруются условием `where`, чужой ресурс даёт 403.
+- Все входные данные проверяются Zod-схемами со `.strict()`: лишнее поле, например `role` при регистрации или `createdById` при анализе, даёт 400.
+- Лимиты: вход — 10 попыток за 15 минут, регистрация — 5 в час, анализы — 30 в час на пользователя, общий — 600 запросов за 15 минут.
+
+## Документация API
+
+OpenAPI 3.1 строится из тех же Zod-схем, которыми API проверяет запросы: Swagger UI — `/api/docs`, JSON — `/api/docs.json`. Тест `contract.test.js` требует, чтобы каждый маршрут был описан и реальные ответы проходили схемы. Справочник с примерами — [`api.md`](api.md).
