@@ -123,3 +123,46 @@
 - Реальный LLM-провайдер — Google Gemini через AI Studio (пресет `openai` + OpenAI-совместимый адрес, модель `gemini-flash-latest`). Жёсткое требование: только бесплатный уровень. Учесть в Фазе 11: низкий `LLM_DAILY_LIMIT`, 429 → `LIMITED` без повторов, тесты и сид — только `cached`.
 
 **Дальше:** Фаза 3 — скелет API (config/env, ошибки, health/ready, OpenAPI + Swagger).
+
+## Фаза 3. Скелет API — 2026-12-02
+
+**Сделано**
+
+- `config/`: `env-schema.js` + `env.js` (Zod-схема всех переменных 3.1.2 со связями через `superRefine`; при ошибке — список проблем без значений и `exit 1`), `flags.js` (`queue` = `QUEUE_ENABLED` и непустой `REDIS_URL`; `checkRuns` только вместе с `GITHUB_APP`), `logger.js` (pino, redact секретов, `pino-pretty` в dev, `silent` в тестах), `redis.js` (пока `null`, контракт под Фазу 8), `version.js`.
+- `utils/`: `HttpError` и фабрики, `publicUser`, `crypto`, `pagination`, `cookies`, `time`.
+- `middleware/`: `requestId`, `validate` (`req.valid`), `requireFlag`, `notFound`, `errorHandler` (маппинг 3.3, включая Prisma P1001/P1002/P1017 → 503).
+- `services/system.service.js`, `controllers/system.controller.js`, `routes/system.routes.js`, `routes/index.js`: `GET /api/health`, `/api/ready` (таймаут 2 с), `/api/config`.
+- `docs/openapi.js` — OpenAPI 3.1 из Zod-схем, `bearerAuth` и `refreshCookie`, Swagger UI на `/api/docs`, JSON на `/api/docs.json`; `scripts/generate-openapi.js`.
+- `app.js` (порядок из 2.9; компактные сериализаторы логов запроса; CSP без `upgrade-insecure-requests`), `server.js` (подключение к базе без падения при её недоступности, понятная ошибка занятого порта, graceful shutdown с таймаутом 10 с).
+- Тесты: `vitest.config.js`, `tests/test-env.js`, `global-setup.js`, `setup.js`; юнит `env`, `error-handler`, `middleware`, `utils`; интеграция `system`.
+- README: `config`, `middleware`, `utils`, `routes` (с контроллерами), `services`, `docs`, `tests`.
+- Зависимости из Части C: `express` 5, `@asteasolutions/zod-to-openapi` 8, `swagger-ui-express`, `helmet`, `cors`, `cookie-parser`, `pino`, `pino-http`; dev — `pino-pretty`, `vitest` 3, `@vitest/coverage-v8`, `supertest`.
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| `npm run dev -w @prism/api` стартует | Стартует, «PostgreSQL подключён». С текущим `.env` человека — останавливается с ошибкой `LLM_BASE_URL: Ожидается URL` (значение в `.env` без протокола); проверено с корректным `LLM_BASE_URL` из окружения |
+| Без `JWT_SECRET` | `JWT_SECRET: Обязательная переменная: случайная строка не короче 32 символов`, код выхода 1 |
+| `GET /api/health` | 200 `{ status: "ok", version: "0.1.0", uptimeSeconds }` |
+| `GET /api/ready` | 200 `{ status: "ready", db: "ok", redis: "disabled" }`; 503 при недоступной базе (тест) |
+| `GET /api/nope` | 404 `{ error: { code: "NOT_FOUND", message, requestId } }` |
+| `/api/docs` | 200 HTML Swagger UI, `swagger-ui-init.js` 200, `/api/docs.json` — OpenAPI 3.1 |
+| `npm run openapi` | Пишет `apps/api/openapi.json` (3 пути) |
+| `npm test` | api: 5 файлов, 53 теста; shared: 64 теста — зелёные |
+| Покрытие api (middleware, services) | 98,9% строк, 93% ветвей, 100% функций |
+| `npm run lint`, `prettier --check .` | 0 ошибок |
+| `npm audit --omit=dev` | 0 уязвимостей |
+
+**Отклонения и решения**
+
+- `npm audit --omit=dev` показывал 4 high в `effect` и `deepmerge-ts` (зависимости загрузчика конфигурации Prisma CLI; `@prisma/client` тянет `prisma` как peer). Исправление от npm — Prisma 7, что запрещено. В корневой `package.json` добавлены `overrides`: `effect ^3.22.6`, `deepmerge-ts ^8.0.2`; `prisma validate`, `migrate status`, `generate`, `db seed` работают. В dev-зависимостях остаются уязвимости Vitest 3 (`tinypool` critical, `@vitest/mocker` moderate) — исправлены только в Vitest 4+, а Часть C фиксирует Vitest 3; на продакшен не влияет.
+- `tests/global-setup.js` выполняет `prisma migrate deploy` вместо `migrate reset --force --skip-seed`: Prisma 6 блокирует `reset`, если команду запускает ИИ-агент; очистку таблиц и сид правил делает `setup.js` перед каждым тестом.
+- Prisma Client сам подгружает `apps/api/.env` в `process.env`. Чтобы тесты не зависели от личного `.env`, `tests/test-env.js` заранее задаёт все ключи схемы; для этого схема вынесена в `config/env-schema.js` без побочных эффектов.
+- `GET /api/system/status` (админ) отложен до Фазы 12: нужны авторизация и очереди.
+
+**Нужно от человека**
+
+- В `apps/api/.env` исправить `LLM_BASE_URL` на `https://generativelanguage.googleapis.com/v1beta/openai/` (сейчас значение без `https://`, сервер с ним не стартует).
+
+**Дальше:** Фаза 4 — регистрация, вход, JWT, роли, пользователи.
