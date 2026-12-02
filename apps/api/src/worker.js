@@ -3,10 +3,12 @@ import { env } from "./config/env.js"
 import { flags } from "./config/flags.js"
 import { logger } from "./config/logger.js"
 import { prisma } from "./config/prisma.js"
-import { closeRedis, createBullConnection } from "./config/redis.js"
+import { closeRedis, createBullConnection, waitForRedis } from "./config/redis.js"
 import { processAnalyzeJob } from "./queue/jobs/analyze-pr.job.js"
+import { processLlmJob } from "./queue/jobs/llm-opinion.job.js"
 import {
   ANALYSIS_QUEUE,
+  LLM_QUEUE,
   MAINTENANCE_QUEUE,
   QUEUE_PREFIX,
   closeQueues,
@@ -32,16 +34,22 @@ function createWorker(name, processor, concurrency) {
   return worker
 }
 
-function start() {
+async function start() {
+  if (!(await waitForRedis())) {
+    logger.warn(
+      "Redis пока недоступен: задачи второго мнения LLM не будут ставиться, пока он не подключится"
+    )
+  }
   const workers = [
     createWorker(ANALYSIS_QUEUE, processAnalyzeJob, env.WORKER_CONCURRENCY),
+    createWorker(LLM_QUEUE, processLlmJob, 1),
     createWorker(MAINTENANCE_QUEUE, processMaintenanceJob, 1)
   ]
   registerSchedules(getQueues()).catch((error) =>
     logger.error({ err: error }, "Не удалось зарегистрировать расписание ретеншна")
   )
   logger.info(
-    `Воркер PRism запущен: очереди ${ANALYSIS_QUEUE} и ${MAINTENANCE_QUEUE}, параллельность ${env.WORKER_CONCURRENCY}`
+    `Воркер PRism запущен: очереди ${ANALYSIS_QUEUE}, ${LLM_QUEUE} и ${MAINTENANCE_QUEUE}, параллельность анализа ${env.WORKER_CONCURRENCY}`
   )
 
   let stopping = false
@@ -68,7 +76,7 @@ function start() {
 }
 
 if (flags.queue) {
-  start()
+  await start()
 } else {
   logger.info(
     "Очередь выключена (QUEUE_ENABLED=false или пустой REDIS_URL): воркер не нужен, анализы выполняет API синхронно"

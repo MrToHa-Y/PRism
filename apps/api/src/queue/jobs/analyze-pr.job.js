@@ -35,6 +35,7 @@ export function createAnalyzeProcessor({ client } = {}) {
         client,
         requestId,
         markOnError: false,
+        deferLlm: true,
         onStage: (stage) => job.updateProgress({ analysisId, stage })
       })
     } catch (error) {

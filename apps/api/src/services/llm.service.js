@@ -1,20 +1,15 @@
-import { computeScore, buildLlmSignal, finalizeVerdict } from "../analyzer/scoring.js"
+import { buildLlmSignal, computeScore, finalizeVerdict } from "../analyzer/scoring.js"
 import { env } from "../config/env.js"
 import { flags } from "../config/flags.js"
 import { logger } from "../config/logger.js"
 import { prisma } from "../config/prisma.js"
-import { createCachedProvider } from "../integrations/llm/cached.js"
+import { getGithubClient } from "../integrations/github/client.js"
+import { cacheOpinion, getCachedOpinion, tryConsume } from "../integrations/llm/budget.js"
+import { buildMessages, JSON_REMINDER } from "../integrations/llm/prompt.js"
+import { getLlmProvider } from "../integrations/llm/provider.js"
 import { parseLlmResponse } from "../integrations/llm/response-schema.js"
 
-let cachedProvider
-
-export function getLlmProvider() {
-  if (env.LLM_PROVIDER !== "cached") {
-    return null
-  }
-  cachedProvider ??= createCachedProvider()
-  return cachedProvider
-}
+export { getLlmProvider }
 
 export function initialLlmStatus(provider = getLlmProvider()) {
   return flags.llm && provider ? "PENDING" : "DISABLED"
@@ -48,36 +43,56 @@ async function recalculate(tx, analysis) {
   }
 }
 
-export async function requestLlmOpinion(
-  analysisId,
-  { provider = getLlmProvider(), force = false } = {}
-) {
-  const analysis = await prisma.analysis.findUnique({
-    where: { id: analysisId },
-    include: { repository: true }
-  })
-  if (!(force || flags.llm) || !provider) {
-    return prisma.analysis.update({ where: { id: analysisId }, data: { llmStatus: "DISABLED" } })
+function setStatus(analysisId, llmStatus) {
+  return prisma.analysis.update({ where: { id: analysisId }, data: { llmStatus } })
+}
+
+export async function collectPrData(analysis, client) {
+  const github =
+    client ?? (await getGithubClient({ installationId: analysis.repository.installationId }))
+  const { owner, name } = analysis.repository
+  const [pull, files, commits] = await Promise.all([
+    github.getPull(owner, name, analysis.prNumber),
+    github.listFiles(owner, name, analysis.prNumber),
+    github.listCommits(owner, name, analysis.prNumber)
+  ])
+  return {
+    title: pull.title,
+    body: pull.body,
+    files,
+    commits: commits.map((commit) => ({ message: commit.commit?.message ?? "" }))
   }
-  let opinion
+}
+
+export async function askProvider(provider, messages, { headSha, timeoutMs = env.LLM_TIMEOUT_MS }) {
+  const options = { timeoutMs, metadata: { headSha } }
+  const text = await provider.complete(messages, options)
   try {
-    const text = await provider.complete([], {
-      timeoutMs: env.LLM_TIMEOUT_MS,
-      metadata: { headSha: analysis.headSha }
-    })
-    opinion = parseLlmResponse(text)
+    return parseLlmResponse(text)
   } catch (error) {
-    logger.warn({ analysisId, err: error.message }, "Мнение LLM не получено")
-    return prisma.analysis.update({ where: { id: analysisId }, data: { llmStatus: "FAILED" } })
+    if (!provider.retryInvalid) {
+      throw error
+    }
+    const retry = [
+      ...messages,
+      { role: "assistant", content: String(text ?? "") },
+      { role: "user", content: JSON_REMINDER }
+    ]
+    return parseLlmResponse(await provider.complete(retry, options))
   }
+}
+
+async function saveOpinion(analysis, opinion, provider, { fromCache }) {
   const rule = await prisma.rule.findUnique({ where: { code: "LLM_DESC_MISMATCH" } })
   const signal = rule?.enabled ? buildLlmSignal(rule, opinion) : null
   return prisma.$transaction(async (tx) => {
-    await tx.analysisSignal.deleteMany({ where: { analysisId, ruleId: rule?.id ?? -1 } })
+    await tx.analysisSignal.deleteMany({
+      where: { analysisId: analysis.id, ruleId: rule?.id ?? -1 }
+    })
     if (signal) {
       await tx.analysisSignal.create({
         data: {
-          analysisId,
+          analysisId: analysis.id,
           ruleId: signal.ruleId,
           status: signal.status,
           strength: signal.strength,
@@ -88,17 +103,66 @@ export async function requestLlmOpinion(
     }
     const totals = await recalculate(tx, analysis)
     return tx.analysis.update({
-      where: { id: analysisId },
+      where: { id: analysis.id },
       data: {
         ...totals,
         llmStatus: "DONE",
         llmOpinion: {
-          ...opinion,
+          claimsMatchDiff: opinion.claimsMatchDiff,
+          confidence: opinion.confidence,
+          reasons: opinion.reasons,
           model: provider.model,
           provider: provider.name,
-          cached: provider.name === "cached"
+          cached: fromCache || provider.name === "cached"
         }
       }
     })
   })
+}
+
+export async function requestLlmOpinion(
+  analysisId,
+  { provider = getLlmProvider(), force = false, client, useBudget = true, requestId } = {}
+) {
+  const analysis = await prisma.analysis.findUnique({
+    where: { id: analysisId },
+    include: { repository: true }
+  })
+  if (!analysis) {
+    return null
+  }
+  if (!(force || flags.llm) || !provider) {
+    return setStatus(analysisId, "DISABLED")
+  }
+  const log = logger.child({
+    analysisId,
+    requestId,
+    provider: provider.name,
+    model: provider.model
+  })
+  const cached = await getCachedOpinion(analysis.headSha, provider.model)
+  if (cached) {
+    return saveOpinion(analysis, cached, provider, { fromCache: true })
+  }
+  let opinion
+  try {
+    const messages = buildMessages(await collectPrData(analysis, client))
+    if (useBudget && !(await tryConsume())) {
+      log.warn("Дневной лимит LLM исчерпан, второе мнение пропущено")
+      return setStatus(analysisId, "LIMITED")
+    }
+    opinion = await askProvider(provider, messages, { headSha: analysis.headSha })
+  } catch (error) {
+    if (error.code === "LLM_RATE_LIMITED") {
+      log.warn("Провайдер LLM ответил 429, второе мнение пропущено без повтора")
+      return setStatus(analysisId, "LIMITED")
+    }
+    log.warn(
+      { code: error.code, status: error.status, err: error.message },
+      "Мнение LLM не получено"
+    )
+    return setStatus(analysisId, "FAILED")
+  }
+  await cacheOpinion(analysis.headSha, provider.model, opinion)
+  return saveOpinion(analysis, opinion, provider, { fromCache: false })
 }

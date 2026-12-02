@@ -25,7 +25,8 @@ export function registerRulesPaths(registry) {
     path: "/api/rules",
     tags: ["Правила"],
     summary: "Каталог правил",
-    description: "Публичный: все 20 правил с весами, параметрами, описанием и советом, как избежать.",
+    description:
+      "Публичный: все 20 правил с весами, параметрами, описанием и советом, как избежать.",
     responses: { 200: json("Правила по категориям", ruleItem.array()) }
   })
   registry.registerPath({

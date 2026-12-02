@@ -45,14 +45,28 @@ export function finishEvents(analysis) {
     categoryPoints: analysis.categoryPoints
   }
   const events = [{ type: "done", data: { id: analysis.id, ...totals }, final: false }]
-  if (TERMINAL_LLM.has(analysis.llmStatus)) {
-    events.push({
-      type: "llm",
-      data: { id: analysis.id, llmStatus: analysis.llmStatus, ...totals },
-      final: true
-    })
+  const llm = llmEvent(analysis)
+  if (llm) {
+    events.push(llm)
   }
   return events
+}
+
+export function llmEvent(analysis) {
+  if (analysis.status !== "DONE" || !TERMINAL_LLM.has(analysis.llmStatus)) {
+    return null
+  }
+  return {
+    type: "llm",
+    data: {
+      id: analysis.id,
+      llmStatus: analysis.llmStatus,
+      score: analysis.score,
+      verdict: analysis.verdict,
+      categoryPoints: analysis.categoryPoints
+    },
+    final: true
+  }
 }
 
 export function createdEvent(analysis) {

@@ -48,6 +48,24 @@ export function isRedisReady() {
   return getRedis()?.status === "ready"
 }
 
+export function waitForRedis(timeoutMs = HEALTH_TIMEOUT_MS) {
+  const redis = getRedis()
+  if (!redis || redis.status === "ready") {
+    return Promise.resolve(Boolean(redis))
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      redis.off("ready", onReady)
+      resolve(false)
+    }, timeoutMs)
+    function onReady() {
+      clearTimeout(timer)
+      resolve(true)
+    }
+    redis.once("ready", onReady)
+  })
+}
+
 export function createBullConnection(name = "bullmq") {
   const connection = watch(
     new Redis(env.REDIS_URL, { maxRetriesPerRequest: null, retryStrategy: reconnectDelay }),

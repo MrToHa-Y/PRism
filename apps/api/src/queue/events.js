@@ -2,12 +2,18 @@ import { Job, QueueEvents } from "bullmq"
 import { logger } from "../config/logger.js"
 import { prisma } from "../config/prisma.js"
 import { createBullConnection } from "../config/redis.js"
-import { finishEvents, statusForStage, updatedEvent } from "../realtime/analysis-events.js"
+import {
+  finishEvents,
+  llmEvent,
+  statusForStage,
+  updatedEvent
+} from "../realtime/analysis-events.js"
 import { publishAnalysisEvent, publishUserEvent } from "../realtime/hub.js"
 import { analysisAudience } from "../services/access.service.js"
-import { ANALYSIS_QUEUE, QUEUE_PREFIX, getQueues } from "./queues.js"
+import { ANALYSIS_QUEUE, LLM_QUEUE, QUEUE_PREFIX, getQueues } from "./queues.js"
 
 let queueEvents
+let llmQueueEvents
 
 function loadAnalysis(analysisId) {
   return prisma.analysis.findUnique({
@@ -46,6 +52,16 @@ export async function handleFinished(analysisId) {
   await notifyInbox(analysis)
 }
 
+export async function handleLlmFinished(analysisId) {
+  const analysis = await loadAnalysis(analysisId)
+  const event = analysis ? llmEvent(analysis) : null
+  if (!event) {
+    return
+  }
+  publishAnalysisEvent(analysis.id, event.type, event.data, { final: event.final })
+  await notifyInbox(analysis)
+}
+
 function parseReturnValue(value) {
   if (typeof value !== "string") {
     return value ?? {}
@@ -55,6 +71,17 @@ function parseReturnValue(value) {
   } catch {
     return {}
   }
+}
+
+function subscribeQueue(name) {
+  const events = new QueueEvents(name, {
+    connection: createBullConnection(`events:${name}`),
+    prefix: QUEUE_PREFIX
+  })
+  events.on("error", (error) =>
+    logger.debug({ err: error.message, queue: name }, "Ошибка подписки на события очереди")
+  )
+  return events
 }
 
 function safely(handler) {
@@ -68,13 +95,7 @@ export function startQueueEvents() {
   if (queueEvents) {
     return queueEvents
   }
-  queueEvents = new QueueEvents(ANALYSIS_QUEUE, {
-    connection: createBullConnection("events:analysis"),
-    prefix: QUEUE_PREFIX
-  })
-  queueEvents.on("error", (error) =>
-    logger.debug({ err: error.message }, "Ошибка подписки на события очереди")
-  )
+  queueEvents = subscribeQueue(ANALYSIS_QUEUE)
   queueEvents.on(
     "progress",
     safely(({ data }) => handleProgress(data))
@@ -92,14 +113,26 @@ export function startQueueEvents() {
       }
     })
   )
+  llmQueueEvents = subscribeQueue(LLM_QUEUE)
+  llmQueueEvents.on(
+    "completed",
+    safely(({ returnvalue }) => handleLlmFinished(parseReturnValue(returnvalue).analysisId))
+  )
+  llmQueueEvents.on(
+    "failed",
+    safely(async ({ jobId }) => {
+      const job = await Job.fromId(getQueues().llm, jobId)
+      if (job) {
+        await handleLlmFinished(job.data.analysisId)
+      }
+    })
+  )
   return queueEvents
 }
 
 export async function stopQueueEvents() {
-  if (!queueEvents) {
-    return
-  }
-  const current = queueEvents
+  const current = [queueEvents, llmQueueEvents].filter(Boolean)
   queueEvents = undefined
-  await current.close()
+  llmQueueEvents = undefined
+  await Promise.all(current.map((events) => events.close()))
 }

@@ -7,6 +7,7 @@ import { logger } from "../config/logger.js"
 import { prisma } from "../config/prisma.js"
 import { ENGINE_VERSION } from "../config/version.js"
 import { getGithubClient } from "../integrations/github/client.js"
+import { enqueueLlm } from "../queue/queues.js"
 import { HttpError } from "../utils/HttpError.js"
 import { publishCheckRun } from "./checkrun.service.js"
 import { getLlmProvider, requestLlmOpinion } from "./llm.service.js"
@@ -105,9 +106,16 @@ async function analyze(analysis, options) {
     })
   ])
 
-  if (llmEnabled) {
+  const deferLlm = llmEnabled && options.deferLlm
+  if (llmEnabled && !deferLlm) {
     await setStage(analysis.id, "LLM", onStage)
-    await requestLlmOpinion(analysis.id, { provider, force: options.forceLlm })
+    await requestLlmOpinion(analysis.id, {
+      provider,
+      force: options.forceLlm,
+      client,
+      useBudget: options.llmBudget ?? true,
+      requestId: options.requestId
+    })
   }
 
   const finishedAt = new Date()
@@ -117,6 +125,21 @@ async function analyze(analysis, options) {
     durationMs: finishedAt.getTime() - startedAt.getTime()
   })
   await publishCheckRun(analysis.id)
+  if (deferLlm) {
+    await deferOpinion(analysis, options.requestId)
+  }
+}
+
+async function deferOpinion(analysis, requestId) {
+  try {
+    await enqueueLlm(analysis, { requestId })
+  } catch (error) {
+    logger.warn(
+      { analysisId: analysis.id, requestId, err: error.message },
+      "Не удалось поставить задачу второго мнения LLM"
+    )
+    await prisma.analysis.update({ where: { id: analysis.id }, data: { llmStatus: "FAILED" } })
+  }
 }
 
 export async function runAnalysisPipeline(analysisId, options = {}) {

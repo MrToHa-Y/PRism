@@ -7,12 +7,20 @@ import { unavailable } from "../utils/HttpError.js"
 export const QUEUE_PREFIX = env.NODE_ENV === "test" ? "prism-test" : "prism"
 export const ANALYSIS_QUEUE = "analysis"
 export const MAINTENANCE_QUEUE = "maintenance"
+export const LLM_QUEUE = "llm"
 
 export const ANALYSIS_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: "exponential", delay: 5000 },
   removeOnComplete: 1000,
   removeOnFail: 5000
+}
+
+export const LLM_JOB_OPTIONS = {
+  attempts: 2,
+  backoff: { type: "fixed", delay: 10000 },
+  removeOnComplete: true,
+  removeOnFail: 1000
 }
 
 const ENQUEUE_TIMEOUT_MS = 3000
@@ -32,6 +40,7 @@ function createQueue(name) {
 export function getQueues() {
   queues ??= {
     analysis: createQueue(ANALYSIS_QUEUE),
+    llm: createQueue(LLM_QUEUE),
     maintenance: createQueue(MAINTENANCE_QUEUE)
   }
   return queues
@@ -94,6 +103,29 @@ export async function enqueueAnalysis(
       "analyze-pr",
       { analysisId: analysis.id, requestId: requestId ?? null },
       { ...ANALYSIS_JOB_OPTIONS, ...jobOptions, jobId, delay }
+    )
+  })
+}
+
+export function llmJobId(analysis) {
+  return `llm-${analysis.id}-${analysis.headSha}`
+}
+
+export async function enqueueLlm(analysis, { requestId } = {}) {
+  if (!isQueueAvailable()) {
+    throw queueUnavailable()
+  }
+  const queue = getQueues().llm
+  const jobId = llmJobId(analysis)
+  return withTimeout(async () => {
+    const existing = await releaseStaleJob(queue, jobId, analysis.id)
+    if (existing) {
+      return existing
+    }
+    return queue.add(
+      "llm-opinion",
+      { analysisId: analysis.id, requestId: requestId ?? null },
+      { ...LLM_JOB_OPTIONS, jobId }
     )
   })
 }

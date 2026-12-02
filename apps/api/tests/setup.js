@@ -3,6 +3,8 @@ import { afterAll, afterEach, beforeAll } from "vitest"
 import { seedRules } from "../prisma/seed/rules.js"
 import { prisma } from "../src/config/prisma.js"
 import { resetRateLimits } from "../src/middleware/rateLimit.js"
+import { resetLlmMemory } from "../src/integrations/llm/budget.js"
+import { resetLlmProvider } from "../src/integrations/llm/provider.js"
 import { clearRulesCache } from "../src/services/rule.service.js"
 
 assertTestDatabase(TEST_DATABASE_URL)
@@ -17,6 +19,8 @@ async function resetDatabase() {
   await seedRules(prisma)
   await resetRateLimits()
   clearRulesCache()
+  resetLlmMemory()
+  resetLlmProvider()
 }
 
 beforeAll(resetDatabase)

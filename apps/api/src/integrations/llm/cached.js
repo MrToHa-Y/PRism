@@ -12,6 +12,7 @@ export function createCachedProvider(file = DEFAULT_OPINIONS_FILE) {
   return {
     name: "cached",
     model: "cached-opinions",
+    retryInvalid: false,
     async complete(_messages, { metadata = {} } = {}) {
       const stored = opinions[metadata.headSha]
       const answer = stored

@@ -62,6 +62,7 @@ export async function seedReferenceAnalyses(prisma, users, options = {}) {
       client,
       llmProvider,
       forceLlm: true,
+      llmBudget: false,
       throwOnError: true
     })
     results.push({ key, score: done.score, verdict: done.verdict })

@@ -29,7 +29,7 @@ flowchart LR
 
   subgraph integrations["Интеграции"]
     gh["GitHub-клиент<br/>fixtures | live (Octokit)"]
-    llm["LLM-провайдер<br/>cached | Gemini (фаза 11)"]
+    llm["LLM-провайдер<br/>cached | Gemini | Claude | Ollama"]
   end
 
   shared["packages/shared<br/>Zod-схемы, веса, перечисления"]
@@ -52,7 +52,7 @@ flowchart LR
   shared -. "валидация и OpenAPI" .-> api
 ```
 
-Сплошные стрелки работают сейчас. Пунктиром показаны общие схемы `packages/shared`; реальный LLM-провайдер появится в фазе 11.
+Сплошные стрелки работают сейчас. Пунктиром показаны общие схемы `packages/shared`.
 
 ## Очередь и живой статус (фаза 8)
 
@@ -135,6 +135,29 @@ sequenceDiagram
 
 Маршрут вебхука подключён раньше `express.json()`: подпись считается от исходных байтов. GitHub ждёт ответ не дольше 10 секунд, поэтому API только записывает анализ и ставит задачу, а GitHub и правила работают в воркере. Без очереди тот же конвейер запускается через `setImmediate` после ответа. Установка приложения связывает репозитории с пользователем через подписанный `state` в Setup URL: этот переход делает браузер, и access-токена в нём нет. Подробно — [`apps/api/src/services/README.md`](../apps/api/src/services/README.md#webhookservicejs) и [`docs/github-app.md`](github-app.md).
 
+## Второе мнение LLM с очередью (фаза 11)
+
+```mermaid
+sequenceDiagram
+  participant W as Воркер: analysis
+  participant Q as Redis: очередь llm
+  participant L as Воркер: llm
+  participant P as Gemini / Claude / Ollama / cached
+  participant DB as PostgreSQL
+  participant A as API (QueueEvents → SSE)
+  W->>DB: сигналы правил, score 33, status DONE, llmStatus PENDING
+  W->>Q: llm-opinion { analysisId } (jobId llm-<id>-<sha>)
+  A-->>A: event: done (скор правил сразу)
+  L->>DB: кэш? бюджет?
+  L->>P: один запрос
+  P-->>L: { claimsMatchDiff: false, confidence: 0.53 }
+  L->>DB: сигнал LLM_DESC_MISMATCH +8, score = max(33, 41), llmStatus DONE
+  L->>L: обновить Check Run
+  A-->>A: event: llm { score: 41 }, поток закрыт
+```
+
+LLM — самая медленная и самая хрупкая часть анализа, поэтому она не задерживает отчёт: с очередью скор правил виден сразу, мнение приходит отдельной задачей. Ответ модели может только добавить баллы. Сбой, таймаут или мусорный ответ дают `llmStatus = FAILED`, исчерпанная квота — `LIMITED`; скор правил остаётся. Подробно — [`apps/api/src/integrations/llm/README.md`](../apps/api/src/integrations/llm/README.md).
+
 ## Слои API
 
 Запрос проходит слои строго сверху вниз, и каждый слой знает только о нижнем:
@@ -173,7 +196,8 @@ sequenceDiagram
   R->>DB: статус доверия автора, включённые правила
   R->>E: runEngine(ctx, rules) и computeScore
   R->>DB: stage = SAVING, сигналы и скор одной транзакцией
-  R->>L: описание и дифф (cached: ответ по headSha)
+  R->>L: заголовок, описание, коммиты, сжатый дифф в <<<PR_DATA … PR_DATA>>>
+  Note over R,L: сначала кэш по headSha и модели, затем дневной бюджет; один запрос, 429 → LIMITED
   L-->>R: { claimsMatchDiff, confidence, reasons }
   R->>DB: сигнал LLM, score = max(старый, новый), stage = DONE
   S-->>API: полный отчёт

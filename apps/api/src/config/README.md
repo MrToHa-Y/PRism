@@ -2,15 +2,15 @@
 
 Здесь создаются объекты, которые должны существовать в приложении в одном экземпляре: проверенные переменные окружения, фича-флаги, логгер, подключения к PostgreSQL и Redis, версии.
 
-| Файл            | Что экспортирует                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------- |
-| `env-schema.js` | `envSchema` (Zod-схема всех переменных), `formatEnvIssues`, `EXAMPLE_JWT_SECRET`. Без побочных эффектов |
-| `env.js`        | `env` — проверенный объект настроек; `parseEnv(source)` для тестов                                      |
-| `flags.js`      | `flags`, `isEnabled(name)`, `publicFlags()`, `assertFlagName(name)`                                     |
-| `logger.js`     | `logger` (pino) и список `REDACT_PATHS`                                                                 |
-| `prisma.js`     | `prisma` — единственный `PrismaClient`                                                                  |
-| `redis.js`      | `getRedis()`, `isRedisReady()`, `createBullConnection()`, `redisHealthy()`, `closeRedis()`              |
-| `version.js`    | `APP_VERSION`, `ENGINE_VERSION`                                                                         |
+| Файл            | Что экспортирует                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `env-schema.js` | `envSchema` (Zod-схема всех переменных), `formatEnvIssues`, `EXAMPLE_JWT_SECRET`. Без побочных эффектов      |
+| `env.js`        | `env` — проверенный объект настроек; `parseEnv(source)` для тестов                                           |
+| `flags.js`      | `flags`, `isEnabled(name)`, `publicFlags()`, `assertFlagName(name)`                                          |
+| `logger.js`     | `logger` (pino) и список `REDACT_PATHS`                                                                      |
+| `prisma.js`     | `prisma` — единственный `PrismaClient`                                                                       |
+| `redis.js`      | `getRedis()`, `isRedisReady()`, `waitForRedis()`, `createBullConnection()`, `redisHealthy()`, `closeRedis()` |
+| `version.js`    | `APP_VERSION`, `ENGINE_VERSION`                                                                              |
 
 ## env-schema.js и env.js — переменные окружения
 
@@ -81,6 +81,7 @@ Redis нужен для очереди BullMQ, билетов SSE и общих 
 
 - `getRedis()` — общий клиент ioredis, создаётся при первом вызове. `maxRetriesPerRequest: 1` и `enableOfflineQueue: false`: пока Redis лежит, команды сразу падают, а не копятся в памяти и не подвешивают запросы. Переподключение идёт само с паузой до 5 секунд.
 - `isRedisReady()` — соединение в состоянии `ready`. По нему очередь решает, отвечать ли `503 QUEUE_UNAVAILABLE`, а лимиты и билеты — переходить ли на память.
+- `waitForRedis(timeoutMs = 2000)` — дождаться, пока общее соединение станет `ready`, или вернуть `false` по таймауту (без `REDIS_URL` — сразу `false`). ioredis подключается асинхронно: сразу после старта процесса `isRedisReady()` ещё `false`, и без ожидания первая задача после запуска воркера (постановка `llm-opinion`) получала бы `QUEUE_UNAVAILABLE`. Его вызывают `worker.js` и `server.js` перед началом работы; если Redis так и не ответил, процесс всё равно стартует и пишет предупреждение.
 - `createBullConnection(name)` — отдельное соединение для каждой очереди, воркера и `QueueEvents` с `maxRetriesPerRequest: null`: BullMQ требует этого для блокирующих команд. Соединения запоминаются, чтобы `closeRedis()` закрыл все.
 - `redisHealthy()` отправляет `PING` с таймаутом 2 секунды и возвращает `true`, только если пришёл `PONG`.
 - Сбой соединения пишется в лог один раз («Redis недоступен, переподключаюсь»), восстановление — тоже один раз, без строки на каждую попытку.

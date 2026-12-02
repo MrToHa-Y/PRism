@@ -20,7 +20,8 @@ const ITEM = "/api/analyses/{id}"
 const NOT_FOUND = "Анализ не найден (NOT_FOUND)"
 const NOT_READY = "Анализ ещё не завершён (ANALYSIS_NOT_READY)"
 const common = { tags: ["Анализы"], security: bearer }
-const itemErrors = (extra = {}) => errors({ 400: null, 401: null, 403: null, 404: NOT_FOUND, ...extra })
+const itemErrors = (extra = {}) =>
+  errors({ 400: null, 401: null, 403: null, 404: NOT_FOUND, ...extra })
 
 export function registerAnalysesPaths(registry) {
   registry.registerPath({
@@ -94,7 +95,10 @@ export function registerAnalysesPaths(registry) {
       "Пересчитывает тот же коммит на текущих весах и параметрах правил. С очередью (QUEUE_ENABLED=true) ставит задачу и сразу отвечает 202 { id, status: QUEUED }; без очереди выполняется синхронно, и 202 содержит готовый отчёт.",
     request: { params: idParam },
     responses: {
-      202: json("Задача в очереди или пересчитанный отчёт", z.union([asyncAccepted, analysisReport])),
+      202: json(
+        "Задача в очереди или пересчитанный отчёт",
+        z.union([asyncAccepted, analysisReport])
+      ),
       ...itemErrors({
         409: "Анализ уже выполняется (CONFLICT)",
         503: "Очередь включена, но Redis недоступен (QUEUE_UNAVAILABLE)"
@@ -106,7 +110,8 @@ export function registerAnalysesPaths(registry) {
     method: "get",
     path: `${ITEM}/history`,
     summary: "История PR по коммитам",
-    description: "Все анализы того же PR (prKey) в области видимости пользователя по возрастанию даты.",
+    description:
+      "Все анализы того же PR (prKey) в области видимости пользователя по возрастанию даты.",
     request: { params: idParam },
     responses: { 200: json("Точки истории", analysisHistoryItem.array()), ...itemErrors() }
   })
@@ -118,14 +123,21 @@ export function registerAnalysesPaths(registry) {
     description:
       "Markdown для автора PR: советы из howToAvoid сработавших правил, без правил об авторе и следов ИИ. Тон short — 2 пункта, neutral — 4, detailed — все с доказательствами.",
     request: { params: idParam, query: commentQuery },
-    responses: { 200: json("Текст комментария", commentResponse), ...itemErrors({ 409: NOT_READY }) }
+    responses: {
+      200: json("Текст комментария", commentResponse),
+      ...itemErrors({ 409: NOT_READY })
+    }
   })
 }
 
 const STREAM = { tags: ["Живой статус"] }
 const FLAG_OFF = "Очередь выключена (FEATURE_DISABLED) или анализ не найден (NOT_FOUND)"
-const TICKET_ERROR = "Билет отсутствует, истёк, уже использован или выдан на другой поток (UNAUTHORIZED)"
-const sse = (description) => ({ description, content: { "text/event-stream": { schema: z.string() } } })
+const TICKET_ERROR =
+  "Билет отсутствует, истёк, уже использован или выдан на другой поток (UNAUTHORIZED)"
+const sse = (description) => ({
+  description,
+  content: { "text/event-stream": { schema: z.string() } }
+})
 
 export function registerStreamPaths(registry) {
   registry.registerPath({

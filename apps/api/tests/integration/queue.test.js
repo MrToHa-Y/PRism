@@ -5,17 +5,36 @@ import app from "../../src/app.js"
 import { env } from "../../src/config/env.js"
 import { flags } from "../../src/config/flags.js"
 import { prisma } from "../../src/config/prisma.js"
-import { closeRedis, createBullConnection, getRedis, redisHealthy } from "../../src/config/redis.js"
+import {
+  closeRedis,
+  createBullConnection,
+  getRedis,
+  redisHealthy,
+  waitForRedis
+} from "../../src/config/redis.js"
 import { getGithubClient } from "../../src/integrations/github/client.js"
 import { createAnalyzeProcessor } from "../../src/queue/jobs/analyze-pr.job.js"
+import {
+  cacheOpinion,
+  getCachedOpinion,
+  getUsage,
+  opinionKey,
+  resetLlmMemory,
+  tryConsume,
+  usageKey
+} from "../../src/integrations/llm/budget.js"
+import { createLlmProcessor } from "../../src/queue/jobs/llm-opinion.job.js"
 import { startQueueEvents, stopQueueEvents } from "../../src/queue/events.js"
 import {
   ANALYSIS_QUEUE,
+  LLM_QUEUE,
   QUEUE_PREFIX,
   analysisJobId,
   closeQueues,
   enqueueAnalysis,
-  getQueues
+  enqueueLlm,
+  getQueues,
+  llmJobId
 } from "../../src/queue/queues.js"
 import { processMaintenanceJob, registerSchedules } from "../../src/queue/scheduler.js"
 import { analysisChannel, subscribe } from "../../src/realtime/hub.js"
@@ -69,6 +88,15 @@ function startWorker(processor = createAnalyzeProcessor()) {
   return worker
 }
 
+function startLlmWorker(processor = createLlmProcessor()) {
+  const worker = new Worker(LLM_QUEUE, processor, {
+    connection: createBullConnection("test-llm-worker"),
+    prefix: QUEUE_PREFIX
+  })
+  workers.push(worker)
+  return worker
+}
+
 async function stopWorkers() {
   await Promise.all(workers.splice(0).map((worker) => worker.close()))
 }
@@ -91,10 +119,7 @@ describe.skipIf(!available)("очередь BullMQ на настоящем Redis
   beforeAll(async () => {
     env.REDIS_URL = TEST_REDIS_URL
     flags.queue = true
-    const redis = getRedis()
-    if (redis.status !== "ready") {
-      await new Promise((resolve) => redis.once("ready", resolve))
-    }
+    expect(await waitForRedis()).toBe(true)
     startQueueEvents()
   })
 
@@ -102,11 +127,13 @@ describe.skipIf(!available)("очередь BullMQ на настоящем Redis
     await stopWorkers()
     flags.llm = false
     await getQueues().analysis.obliterate({ force: true })
+    await getQueues().llm.obliterate({ force: true })
   })
 
   afterAll(async () => {
     await stopWorkers()
     await getQueues().analysis.obliterate({ force: true })
+    await getQueues().llm.obliterate({ force: true })
     await getQueues().maintenance.obliterate({ force: true })
     await stopQueueEvents()
     await closeQueues()
@@ -152,20 +179,42 @@ describe.skipIf(!available)("очередь BullMQ на настоящем Redis
     expect(events.at(-1).final).toBe(true)
   })
 
-  it("LLM в задаче поднимает скор и выставляет llmStatus DONE", async () => {
+  it("LLM отдельной задачей: DONE со скором правил сразу, затем задача llm даёт +8 и событие llm", async () => {
+    flags.llm = true
     const { auth } = await ownerWithAuth()
     const res = await api().post("/api/analyses").set(auth).send({ prUrl: PR_URL }).expect(201)
+    expect(res.body.llmStatus).toBe("PENDING")
+    const events = []
+    const unsubscribe = subscribe(analysisChannel(res.body.id), (event) => events.push(event))
     startWorker()
-    await waitForAnalysis(res.body.id)
-    const base = (await prisma.analysis.findUnique({ where: { id: res.body.id } })).score
+    await waitForAnalysis(res.body.id, ["DONE"])
+    const done = await prisma.analysis.findUnique({ where: { id: res.body.id } })
+    expect(done).toMatchObject({ score: 33, verdict: "REVIEW", llmStatus: "PENDING" })
+    const job = await getQueues().llm.getJob(llmJobId(done))
+    expect(job.data).toMatchObject({ analysisId: done.id })
+    expect(job.opts).toMatchObject({ attempts: 2, backoff: { type: "fixed", delay: 10000 } })
+    await expect.poll(() => events.find((event) => event.type === "done")?.data.score).toBe(33)
+    expect(events.some((event) => event.type === "llm")).toBe(false)
 
-    flags.llm = true
-    await api().post(`/api/analyses/${res.body.id}/rerun`).set(auth).expect(202)
-    await waitForAnalysis(res.body.id)
-    const after = await prisma.analysis.findUnique({ where: { id: res.body.id } })
-    expect(after.llmStatus).toBe("DONE")
-    expect(after.score).toBeGreaterThanOrEqual(base)
-    expect(after.llmOpinion).toMatchObject({ cached: true })
+    startLlmWorker()
+    await expect
+      .poll(async () => (await prisma.analysis.findUnique({ where: { id: done.id } })).llmStatus, {
+        timeout: 10000
+      })
+      .toBe("DONE")
+    const after = await prisma.analysis.findUnique({ where: { id: done.id } })
+    expect(after).toMatchObject({ score: 41, verdict: "REVIEW" })
+    expect(after.llmOpinion).toMatchObject({
+      claimsMatchDiff: false,
+      confidence: 0.53,
+      cached: true
+    })
+    await expect.poll(() => events.at(-1)?.type, { timeout: 5000 }).toBe("llm")
+    expect(events.at(-1)).toMatchObject({
+      final: true,
+      data: { id: done.id, llmStatus: "DONE", score: 41, verdict: "REVIEW" }
+    })
+    unsubscribe()
   })
 
   it("rerun с очередью → 202 { id, status: QUEUED } и аудит", async () => {
@@ -363,8 +412,83 @@ describe.skipIf(!available)("очередь BullMQ на настоящем Redis
     }
   })
 
+  it("бюджет и кэш LLM в Redis: INCR с TTL 2 суток, отказ сверх лимита без счёта, кэш на 30 дней", async () => {
+    const redis = getRedis()
+    const now = new Date("2026-12-03T12:00:00Z")
+    const key = usageKey(now)
+    await redis.del(key, opinionKey("redis-sha", "m"))
+    try {
+      expect(await tryConsume({ limit: 2, now })).toBe(true)
+      expect(await tryConsume({ limit: 2, now })).toBe(true)
+      expect(await tryConsume({ limit: 2, now })).toBe(false)
+      expect(await redis.get(key)).toBe("2")
+      expect(await getUsage({ limit: 2, now })).toEqual({ today: 2, limit: 2 })
+      const ttl = await redis.ttl(key)
+      expect(ttl).toBeGreaterThan(172000)
+      expect(ttl).toBeLessThanOrEqual(172800)
+
+      await cacheOpinion("redis-sha", "m", {
+        claimsMatchDiff: true,
+        confidence: 0.7,
+        reasons: ["ok"]
+      })
+      resetLlmMemory()
+      expect(await getCachedOpinion("redis-sha", "m")).toEqual({
+        claimsMatchDiff: true,
+        confidence: 0.7,
+        reasons: ["ok"]
+      })
+      expect(await redis.ttl(opinionKey("redis-sha", "m"))).toBeGreaterThan(30 * 86400 - 60)
+    } finally {
+      await redis.del(key, opinionKey("redis-sha", "m"))
+    }
+  })
+
   it("готовность: очередь включена и Redis жив → /api/ready 200", async () => {
     const res = await api().get("/api/ready").expect(200)
     expect(res.body).toEqual({ status: "ready", db: "ok", redis: "ok" })
+  })
+})
+
+describe.skipIf(!available)("подключение к Redis при старте процесса", { timeout: 30000 }, () => {
+  beforeAll(() => {
+    env.REDIS_URL = TEST_REDIS_URL
+    flags.queue = true
+  })
+
+  afterAll(async () => {
+    await closeQueues()
+    await closeRedis()
+    flags.queue = false
+    env.REDIS_URL = ""
+  })
+
+  it("сразу после старта задача второго мнения ставится: waitForRedis дожидается подключения", async () => {
+    await closeRedis()
+    const user = await createUser()
+    const repository = await createRepository()
+    const analysis = await createAnalysis(user, repository, {
+      status: "DONE",
+      llmStatus: "PENDING"
+    })
+    expect(getRedis().status).not.toBe("ready")
+    expect(await waitForRedis()).toBe(true)
+    await enqueueLlm(analysis)
+    const job = await getQueues().llm.getJob(llmJobId(analysis))
+    expect(job.data.analysisId).toBe(analysis.id)
+    await getQueues().llm.obliterate({ force: true })
+  })
+
+  it("waitForRedis отвечает false без REDIS_URL и по таймауту, если Redis недоступен", async () => {
+    await closeRedis()
+    env.REDIS_URL = ""
+    expect(await waitForRedis()).toBe(false)
+    env.REDIS_URL = "redis://localhost:1/0"
+    const started = performance.now()
+    expect(await waitForRedis(200)).toBe(false)
+    expect(performance.now() - started).toBeLessThan(1500)
+    await closeRedis()
+    env.REDIS_URL = TEST_REDIS_URL
+    expect(await waitForRedis()).toBe(true)
   })
 })

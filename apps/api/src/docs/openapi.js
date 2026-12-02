@@ -96,7 +96,8 @@ function registerAuthPaths(registry) {
     path: "/api/auth/password",
     tags: ["Авторизация"],
     summary: "Смена пароля",
-    description: "Требует текущий пароль. Новый пароль должен отличаться от текущего. После смены отзываются все сессии, кроме текущей (её определяет cookie prism_rt), в аудит пишется auth.password_change.",
+    description:
+      "Требует текущий пароль. Новый пароль должен отличаться от текущего. После смены отзываются все сессии, кроме текущей (её определяет cookie prism_rt), в аудит пишется auth.password_change.",
     security: bearer,
     request: body(changePasswordBody),
     responses: {

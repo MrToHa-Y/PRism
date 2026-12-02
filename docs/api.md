@@ -265,7 +265,7 @@ curl -X POST http://localhost:3000/api/auth/refresh \
 
 Анализ — проверка одного коммита (`headSha`) одного PR. Новый коммит в том же PR — новый анализ; все анализы PR связывает `prKey` (`owner/repo#номер`).
 
-Статусы: `QUEUED` → `RUNNING` → `DONE` | `FAILED`. Стадии: `QUEUED`, `FETCHING`, `ANALYZING`, `SAVING`, `LLM`, `DONE`, `FAILED`. Вердикты: `CLEAN`, `REVIEW`, `SLOP`. Решения: `PENDING`, `CONFIRMED_SLOP`, `FALSE_POSITIVE`, `ACCEPTED`. Статус LLM: `PENDING`, `DONE`, `FAILED`, `LIMITED`, `DISABLED`.
+Статусы: `QUEUED` → `RUNNING` → `DONE` | `FAILED`. Стадии: `QUEUED`, `FETCHING`, `ANALYZING`, `SAVING`, `LLM`, `DONE`, `FAILED`. Вердикты: `CLEAN`, `REVIEW`, `SLOP`. Решения: `PENDING`, `CONFIRMED_SLOP`, `FALSE_POSITIVE`, `ACCEPTED`. Статус LLM: `PENDING` (мнение ещё не получено), `DONE`, `FAILED` (сбой, таймаут или ответ не по схеме — скор остаётся скором правил), `LIMITED` (исчерпан дневной бюджет `LLM_DAILY_LIMIT` или квота провайдера, ответ 429), `DISABLED` (`LLM_ENABLED=false` или нет ключа). Без очереди ответ на создание уже содержит итоговый статус LLM; с очередью анализ становится `DONE` с `llmStatus: "PENDING"`, а итог приходит событием SSE `llm`.
 
 ### GET /analyses
 
