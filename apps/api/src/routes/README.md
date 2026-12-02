@@ -35,7 +35,7 @@
 | `GET /api/auth/me`         | `requireAuth` → `me`                                              | 200 publicUser                                              |
 | `PATCH /api/auth/password` | `requireAuth` → `validate(changePasswordBody)` → `changePassword` | 204                                                         |
 
-Лимитер стоит **до** валидации, чтобы даже кривые запросы считались попытками. Демо-вход, refresh, выход и сессии появятся в следующих фазах.
+Лимитер стоит **до** валидации, чтобы даже кривые запросы считались попытками. Демо-вход описан ниже, в разделе демо; refresh, выход и сессии появятся в фазе 9.
 
 ## users.routes.js + users.controller.js
 
@@ -48,3 +48,61 @@
 Порядок middleware для админских маршрутов: `requireAuth` (кто ты? иначе 401) → `requireRole("ADMIN")` (можно ли тебе? иначе 403) → `validate` (корректны ли данные? иначе 400). Поэтому гость всегда получает 401, а обычный пользователь — 403, даже если прислал мусор.
 
 `index.js` подключает `apiLimiter` (600 запросов за 15 минут с IP) ко всем маршрутам `/api`, кроме `/health` и `/ready`: их часто опрашивают Docker и мониторинг.
+
+## Маршруты фазы 7
+
+Все контроллеры фазы устроены одинаково: берут `req.valid` и `req.user`, вызывают сервис и передают `req.id` как `requestId`, чтобы запись аудита ссылалась на запрос в логах.
+
+### analyses.routes.js + analyses.controller.js
+
+Весь роутер закрыт `requireAuth`. Доступ к конкретному анализу проверяет сервис (`assertAnalysisAccess`): чужой — 403, несуществующий — 404.
+
+| Маршрут                               | Цепочка                                                       | Ответ                        |
+| ------------------------------------- | ------------------------------------------------------------- | ---------------------------- |
+| `GET /api/analyses`                   | `validate(listAnalysesQuery)` → `list`                        | 200 `{ data, meta }`         |
+| `POST /api/analyses`                  | `analysesLimiter` → `validate(createAnalysisBody)` → `create` | 201 полный отчёт (синхронно) |
+| `GET /api/analyses/:id`               | `validate(idParam)` → `getById`                               | 200 отчёт                    |
+| `PATCH /api/analyses/:id`             | `validate(idParam, decisionBody)` → `decide`                  | 200 отчёт с решением         |
+| `DELETE /api/analyses/:id`            | `validate(idParam)` → `remove`                                | 204                          |
+| `POST /api/analyses/:id/rerun`        | `validate(idParam)` → `rerun`                                 | 202 пересчитанный отчёт      |
+| `GET /api/analyses/:id/history`       | `validate(idParam)` → `history`                               | 200 точки истории PR         |
+| `GET /api/analyses/:id/comment?tone=` | `validate(idParam, commentQuery)` → `comment`                 | 200 `{ tone, markdown }`     |
+
+`analysesLimiter` (30 анализов в час) считает по пользователю, а не по IP, поэтому стоит после `requireAuth`. Rerun отвечает 202, хотя в M1 отчёт уже готов: так контракт не изменится, когда в фазе 8 перезапуск уйдёт в очередь.
+
+### repositories.routes.js + repositories.controller.js
+
+| Маршрут                        | Доступ                   | Ответ                                       |
+| ------------------------------ | ------------------------ | ------------------------------------------- |
+| `GET /api/repositories?q=`     | user (свои), admin (все) | 200 `{ data: [... + analysesCount], meta }` |
+| `POST /api/repositories`       | user                     | 201 репозиторий                             |
+| `GET /api/repositories/:id`    | владелец или admin       | 200 репозиторий + `recentAnalyses`          |
+| `PATCH /api/repositories/:id`  | владелец или admin       | 200 репозиторий                             |
+| `DELETE /api/repositories/:id` | admin (`requireRole`)    | 204 или 409 `REPOSITORY_HAS_ANALYSES`       |
+
+### rules.routes.js + rules.controller.js
+
+Каталог правил публичный: открытые критерии — часть идеи PRism, автор PR должен видеть, по чему его оценили. Изменение — только admin.
+
+| Маршрут                | Цепочка                                                        | Ответ       |
+| ---------------------- | -------------------------------------------------------------- | ----------- |
+| `GET /api/rules`       | `list`                                                         | 200 правила |
+| `GET /api/rules/:id`   | `validate(idParam)` → `getById`                                | 200 правило |
+| `PATCH /api/rules/:id` | `requireAuth` → `requireRole("ADMIN")` → `validate` → `update` | 200 правило |
+
+### trust.routes.js + trust.controller.js
+
+Весь роутер: `requireAuth` → `requireRole("ADMIN")`. `GET /api/trust?status=`, `POST /api/trust` (201), `PATCH /api/trust/:id`, `DELETE /api/trust/:id` (204).
+
+### stats.routes.js + stats.controller.js
+
+| Маршрут                                       | Доступ | Ответ               |
+| --------------------------------------------- | ------ | ------------------- |
+| `GET /api/stats/overview?days=&repositoryId=` | user   | 200 сводка          |
+| `GET /api/stats/rules`                        | admin  | 200 точность правил |
+
+### demo.routes.js + demo.controller.js
+
+Без авторизации: `GET /api/demo/analyses` — 6 эталонов, `GET /api/demo/analyses/:id` — отчёт эталона или 404.
+
+`POST /api/auth/demo-login` объявлен в `auth.routes.js` за `requireFlag("DEMO_MODE")` и `loginLimiter`. При выключенном флаге маршрут отвечает 404 `FEATURE_DISABLED`, при включённом выдаёт токен демо-аккаунта `maintainer@prism.local`.

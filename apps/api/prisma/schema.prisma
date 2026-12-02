@@ -181,7 +181,7 @@ model Analysis {
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
-  @@unique([repositoryId, prNumber, headSha])
+  @@unique([repositoryId, prNumber, headSha, isReference])
   @@index([repositoryId, createdAt])
   @@index([authorLogin])
   @@index([prKey])

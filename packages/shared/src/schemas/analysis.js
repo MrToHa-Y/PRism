@@ -112,8 +112,9 @@ export const llmOpinion = z
   .object({
     claimsMatchDiff: z.boolean(),
     confidence: z.number().min(0).max(1),
-    summary: z.string(),
+    reasons: z.array(z.string()),
     model: z.string().optional(),
+    provider: z.string().optional(),
     cached: z.boolean().optional()
   })
   .openapi("LlmOpinion")

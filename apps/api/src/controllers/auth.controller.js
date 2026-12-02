@@ -10,6 +10,11 @@ export async function login(req, res) {
   res.json({ accessToken, tokenType: "Bearer", expiresIn, user })
 }
 
+export async function demoLogin(_req, res) {
+  const { user, accessToken, expiresIn } = await authService.demoLogin()
+  res.json({ accessToken, tokenType: "Bearer", expiresIn, user })
+}
+
 export async function me(req, res) {
   res.json(await authService.getMe(req.user.id))
 }

@@ -1,5 +1,6 @@
 import { z } from "../zod.js"
-import { isoDate, repoFullName } from "./common.js"
+import { analysisListItem } from "./analysis.js"
+import { isoDate, paginationQuery, repoFullName } from "./common.js"
 
 export const createRepositoryBody = z
   .object({ fullName: repoFullName })
@@ -40,6 +41,7 @@ export const repositoryItem = z
     isDemo: z.boolean(),
     createdAt: isoDate,
     updatedAt: isoDate,
+    analysesCount: z.number().int().optional(),
     stats: z
       .object({
         analyses30d: z.number().int(),
@@ -49,3 +51,11 @@ export const repositoryItem = z
       .optional()
   })
   .openapi("RepositoryItem")
+
+export const repositoriesQuery = paginationQuery.extend({
+  q: z.string().trim().min(1).max(100).optional()
+})
+
+export const repositoryDetail = repositoryItem
+  .extend({ recentAnalyses: z.array(analysisListItem) })
+  .openapi("RepositoryDetail")

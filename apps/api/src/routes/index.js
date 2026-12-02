@@ -1,7 +1,13 @@
 import { Router } from "express"
 import { apiLimiter } from "../middleware/rateLimit.js"
+import { analysesRoutes } from "./analyses.routes.js"
 import { authRoutes } from "./auth.routes.js"
+import { demoRoutes } from "./demo.routes.js"
+import { repositoriesRoutes } from "./repositories.routes.js"
+import { rulesRoutes } from "./rules.routes.js"
+import { statsRoutes } from "./stats.routes.js"
 import { systemRoutes } from "./system.routes.js"
+import { trustRoutes } from "./trust.routes.js"
 import { usersRoutes } from "./users.routes.js"
 
 export function createRouter() {
@@ -10,5 +16,11 @@ export function createRouter() {
   router.use(systemRoutes)
   router.use(authRoutes)
   router.use(usersRoutes)
+  router.use(analysesRoutes)
+  router.use(repositoriesRoutes)
+  router.use(rulesRoutes)
+  router.use(trustRoutes)
+  router.use(statsRoutes)
+  router.use(demoRoutes)
   return router
 }

@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken"
 import { env } from "../config/env.js"
 import { flags } from "../config/flags.js"
 import { prisma } from "../config/prisma.js"
-import { badRequest, conflict, unauthorized } from "../utils/HttpError.js"
+import { badRequest, conflict, notFound, unauthorized } from "../utils/HttpError.js"
 import { publicUserSelect } from "../utils/publicUser.js"
 import { parseDuration } from "../utils/time.js"
 
@@ -106,4 +106,19 @@ export async function changePassword(userId, { currentPassword, newPassword }) {
   }
   const passwordHash = await bcrypt.hash(newPassword, env.BCRYPT_COST)
   await prisma.user.update({ where: { id: userId }, data: { passwordHash } })
+}
+
+export const DEMO_EMAIL = "maintainer@prism.local"
+
+export async function demoLogin() {
+  const found = await prisma.user.findUnique({ where: { email: DEMO_EMAIL }, select: { id: true } })
+  if (!found) {
+    throw notFound("NOT_FOUND", "Демо-аккаунт не найден: выполните npx prisma db seed")
+  }
+  const user = await prisma.user.update({
+    where: { id: found.id },
+    data: { lastLoginAt: new Date() },
+    select: publicUserSelect
+  })
+  return { user, ...signAccessToken(user) }
 }

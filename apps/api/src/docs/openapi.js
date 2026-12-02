@@ -19,6 +19,15 @@ import {
 } from "@prism/shared"
 import swaggerUi from "swagger-ui-express"
 import { APP_VERSION } from "../config/version.js"
+import { bearer, body, errors, json } from "./helpers.js"
+import { registerAnalysesPaths } from "./paths/analyses.js"
+import {
+  registerDemoPaths,
+  registerRulesPaths,
+  registerStatsPaths,
+  registerTrustPaths
+} from "./paths/catalog.js"
+import { registerRepositoriesPaths } from "./paths/repositories.js"
 
 const DESCRIPTION = [
   "REST API PRism: объяснимая сортировка входящих пул-реквестов.",
@@ -31,38 +40,16 @@ const DESCRIPTION = [
 const TAGS = [
   { name: "Система", description: "Живость, готовность и публичная конфигурация" },
   { name: "Авторизация", description: "Регистрация, вход, текущий пользователь, пароль" },
-  { name: "Пользователи", description: "Профиль и управление ролями" }
+  { name: "Пользователи", description: "Профиль и управление ролями" },
+  { name: "Анализы", description: "Анализ PR, отчёт, решение мейнтейнера, история, комментарий" },
+  { name: "Репозитории", description: "Подключённые репозитории и их пороги" },
+  { name: "Правила", description: "Открытый каталог правил и настройка весов" },
+  { name: "Доверие", description: "Списки VOUCHED и DENOUNCED (admin)" },
+  { name: "Статистика", description: "Сводка по анализам и точность правил" },
+  { name: "Демо", description: "Эталонные отчёты без входа" }
 ]
 
-const ERROR_DESCRIPTIONS = {
-  400: "Некорректные данные (VALIDATION_ERROR, INVALID_JSON)",
-  401: "Нет токена, токен неверный или истёк (UNAUTHORIZED, TOKEN_EXPIRED)",
-  403: "Недостаточно прав (FORBIDDEN)",
-  404: "Не найдено (NOT_FOUND)",
-  409: "Конфликт с существующими данными",
-  429: "Слишком много запросов (RATE_LIMITED), см. заголовок Retry-After"
-}
-
-const bearer = [{ bearerAuth: [] }]
-
 const usersListResponse = paginated(userAdminItem, "UsersListResponse")
-
-function json(description, schema) {
-  return { description, content: { "application/json": { schema } } }
-}
-
-function errors(descriptions) {
-  return Object.fromEntries(
-    Object.entries(descriptions).map(([status, description]) => [
-      status,
-      json(description ?? ERROR_DESCRIPTIONS[status], errorResponse)
-    ])
-  )
-}
-
-function body(schema) {
-  return { body: { content: { "application/json": { schema } } } }
-}
 
 function registerAuthPaths(registry) {
   registry.registerPath({
@@ -213,6 +200,12 @@ export function buildOpenApiDocument() {
   registerSystemPaths(registry)
   registerAuthPaths(registry)
   registerUsersPaths(registry)
+  registerAnalysesPaths(registry)
+  registerRepositoriesPaths(registry)
+  registerRulesPaths(registry)
+  registerTrustPaths(registry)
+  registerStatsPaths(registry)
+  registerDemoPaths(registry)
   return new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: "3.1.0",
     info: { title: "PRism API", version: APP_VERSION, description: DESCRIPTION },
