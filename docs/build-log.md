@@ -86,3 +86,40 @@
 - Каталог правил в ТЗ (3.8.3) немного отличается от кодов, которые я придумал для макетов Figma (`BRANCH_GENERIC_NAME`, `COMMIT_SINGLE_HUGE`, `LLM_LOW_EFFORT`). Источник правды — ТЗ; интерфейс в Фазах 13–15 берёт коды из `RULE_CODES`.
 
 **Дальше:** Фаза 2 — Prisma и PostgreSQL. Нужен Docker (или локальный PostgreSQL 17).
+
+## Фаза 2. База данных — 2026-12-02
+
+**Сделано**
+
+- Окружение: Node 24.22, Docker 29 + Compose 5. PostgreSQL 17 и Redis 7 подняты через `infra/docker-compose.dev.yml`; база `prism_test` создаётся init-скриптом. Из корневого `package.json` удалена случайно установленная зависимость `"24"`.
+- `apps/api/prisma/schema.prisma` — 8 моделей, enum-ы, связи и индексы по разделу 3.2 без изменений; миграция `20261202153156_init`.
+- `src/config/prisma.js` — единственный `PrismaClient`; в dev — предупреждение о запросах дольше 200 мс.
+- Сид: `seed/users.js` (admin и maintainer, bcrypt), `seed/rules.js` (20 правил с текстами и `params` из каталога 3.8.3; веса и категории — из `@prism/shared`), `seed/repositories.js` (3 репозитория), `seed/index.js`. Идемпотентно: пользователи ищутся по email, правила — `upsert` по `code` с обновлением только текстов (вес, `enabled`, `params` админа не затираются), репозитории — `upsert` с пустым `update`.
+- `apps/api/.env.example` — все переменные 3.1.2 и закомментированные пресеты LLM.
+- `scripts/setup.js` — если `.env` уже есть, дописывает недостающие переменные из `.env.example` (существующие значения не трогает, печатает только имена, `JWT_SECRET` генерирует).
+- Скрипты `@prism/api`: `dev`, `worker`, `start`, `start:worker`, `test`, `test:coverage`, `db:migrate`, `db:deploy`, `db:seed`, `db:reset`, `openapi`, `fixtures:record`; блок `prisma.seed`.
+- `docs/er-diagram.md` (Mermaid + связи, `onDelete`, ограничения, решения), README в `apps/api/prisma` и `apps/api/src/config`.
+- `.claude/settings.json`: запрет чтения сужен до настоящих `.env`, `.env.local`, `.env.*.local`, `.env.development|production|test` и `secrets/**`, чтобы агент мог вести `.env.example`.
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| `npx prisma migrate dev --name init` | Миграция создана и применена, клиент сгенерирован (Prisma 6.19.3) |
+| `npx prisma db seed` | Пользователей 2, правил 20, репозиториев 3 |
+| Повторный `npx prisma db seed` | Те же 2 / 20 / 3 — без дублей |
+| `npx prisma studio` | Поднимается на :5555 (HTTP 200); в базе 8 таблиц моделей + `_prisma_migrations` |
+| `npm run lint`, `prettier --check .` | 0 ошибок |
+| `npm test -w @prism/shared` | 64 теста — зелёные |
+
+**Отклонения**
+
+- PostgreSQL проброшен на порт **5433** вместо 5432: на машине 5432 занят PostgreSQL из OSPanel. `DATABASE_URL` в `.env.example` — `localhost:5433`.
+- Prisma 6 предупреждает, что блок `package.json#prisma` устареет в Prisma 7; промт требует именно его и Prisma 6, оставлено.
+- npm 11 не запускает install-скрипты Prisma без одобрения; `prisma generate` скачивает движки сам, на работу не влияет.
+
+**Решения человека**
+
+- Реальный LLM-провайдер — Google Gemini через AI Studio (пресет `openai` + OpenAI-совместимый адрес, модель `gemini-flash-latest`). Жёсткое требование: только бесплатный уровень. Учесть в Фазе 11: низкий `LLM_DAILY_LIMIT`, 429 → `LIMITED` без повторов, тесты и сид — только `cached`.
+
+**Дальше:** Фаза 3 — скелет API (config/env, ошибки, health/ready, OpenAPI + Swagger).

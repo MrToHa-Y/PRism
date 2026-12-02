@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Verdict {
+  CLEAN
+  REVIEW
+  SLOP
+}
+
+enum Decision {
+  PENDING
+  CONFIRMED_SLOP
+  FALSE_POSITIVE
+  ACCEPTED
+}
+
+enum AnalysisStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum AnalysisStage {
+  QUEUED
+  FETCHING
+  ANALYZING
+  SAVING
+  LLM
+  DONE
+  FAILED
+}
+
+enum AnalysisTrigger {
+  MANUAL
+  WEBHOOK
+  SEED
+}
+
+enum LlmStatus {
+  DISABLED
+  PENDING
+  DONE
+  FAILED
+  LIMITED
+}
+
+enum TrustStatus {
+  VOUCHED
+  DENOUNCED
+}
+
+enum SignalStatus {
+  TRIGGERED
+  ERROR
+}
+
+enum RuleCategory {
+  author
+  description
+  commits
+  diff
+  branch
+  traces
+  llm
+}
+
+model User {
+  id            Int            @id @default(autoincrement())
+  email         String         @unique
+  name          String
+  role          Role           @default(USER)
+  passwordHash  String
+  githubLogin   String?        @unique
+  lastLoginAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  repositories  Repository[]
+  analyses      Analysis[]     @relation("AnalysisCreatedBy")
+  decisions     Analysis[]     @relation("AnalysisDecidedBy")
+  trustEntries  TrustEntry[]
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+}
+
+model RefreshToken {
+  id         Int       @id @default(autoincrement())
+  tokenHash  String    @unique
+  familyId   String
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  revokedAt  DateTime?
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model Repository {
+  id              Int        @id @default(autoincrement())
+  fullName        String     @unique
+  owner           String
+  name            String
+  githubRepoId    Int?       @unique
+  installationId  Int?
+  defaultBranch   String?
+  reviewThreshold Int        @default(30)
+  slopThreshold   Int        @default(60)
+  autoAnalyze     Boolean    @default(true)
+  checkRunEnabled Boolean    @default(false)
+  isDemo          Boolean    @default(false)
+  addedById       Int?
+  addedBy         User?      @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  analyses        Analysis[]
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([installationId])
+}
+
+model Analysis {
+  id             Int              @id @default(autoincrement())
+  repositoryId   Int
+  repository     Repository       @relation(fields: [repositoryId], references: [id], onDelete: Restrict)
+  createdById    Int?
+  createdBy      User?            @relation("AnalysisCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  prNumber       Int
+  prUrl          String
+  prKey          String
+  title          String
+  authorLogin    String
+  authorAvatar   String?
+  headSha        String
+  headRef        String?
+  baseRef        String?
+  additions      Int              @default(0)
+  deletions      Int              @default(0)
+  changedFiles   Int              @default(0)
+  status         AnalysisStatus   @default(QUEUED)
+  stage          AnalysisStage    @default(QUEUED)
+  trigger        AnalysisTrigger  @default(MANUAL)
+  score          Int?
+  verdict        Verdict?
+  categoryPoints Json             @default("{}")
+  aiTraces       String[]
+  metrics        Json             @default("{}")
+  trustStatus    TrustStatus?
+  trustReason    String?
+  llmStatus      LlmStatus        @default(DISABLED)
+  llmOpinion     Json?
+  decision       Decision         @default(PENDING)
+  notes          String?
+  decidedById    Int?
+  decidedBy      User?            @relation("AnalysisDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt      DateTime?
+  errorCode      String?
+  errorMessage   String?
+  engineVersion  String?
+  rulesHash      String?
+  durationMs     Int?
+  isReference    Boolean          @default(false)
+  checkRunId     String?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  signals        AnalysisSignal[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([repositoryId, prNumber, headSha])
+  @@index([repositoryId, createdAt])
+  @@index([authorLogin])
+  @@index([prKey])
+  @@index([status])
+  @@index([createdById])
+  @@index([createdAt])
+}
+
+model Rule {
+  id              Int              @id @default(autoincrement())
+  code            String           @unique
+  name            String
+  category        RuleCategory
+  description     String
+  howToAvoid      String
+  exampleEvidence String
+  weight          Int
+  enabled         Boolean          @default(true)
+  params          Json             @default("{}")
+  signals         AnalysisSignal[]
+  updatedAt       DateTime         @updatedAt
+}
+
+model AnalysisSignal {
+  id         Int          @id @default(autoincrement())
+  analysisId Int
+  analysis   Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  ruleId     Int
+  rule       Rule         @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  status     SignalStatus @default(TRIGGERED)
+  strength   Float
+  points     Float
+  evidence   String
+
+  @@unique([analysisId, ruleId])
+  @@index([ruleId])
+}
+
+model TrustEntry {
+  id          Int         @id @default(autoincrement())
+  login       String      @unique
+  status      TrustStatus
+  reason      String
+  createdById Int?
+  createdBy   User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  actorId   Int?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  requestId String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+  @@index([actorId])
+}

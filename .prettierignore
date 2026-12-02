@@ -5,3 +5,4 @@ dist
 package-lock.json
 docs
 prism-design-kit
+.claude/settings.local.json

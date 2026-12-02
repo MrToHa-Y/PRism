@@ -24,6 +24,36 @@ function hasCommand(command, args) {
   return result.status === 0
 }
 
+const ENV_LINE = /^([A-Z][A-Z0-9_]*)=(.*)$/
+
+function envEntries(content) {
+  return content
+    .split(/\r?\n/)
+    .map((line) => line.match(ENV_LINE))
+    .filter(Boolean)
+    .map(([, key, value]) => [key, value])
+}
+
+function withSecret(key, value) {
+  return key === "JWT_SECRET" ? randomBytes(48).toString("hex") : value
+}
+
+function addMissingKeys(example, target, packageDir) {
+  const current = readFileSync(target, "utf8")
+  const present = new Set(envEntries(current).map(([key]) => key))
+  const missing = envEntries(readFileSync(example, "utf8")).filter(([key]) => !present.has(key))
+  if (missing.length === 0) {
+    console.log(`${packageDir}: .env уже есть, все переменные на месте`)
+    return
+  }
+  const lines = missing.map(([key, value]) => `${key}=${withSecret(key, value)}`)
+  const separator = current.length === 0 || current.endsWith("\n") ? "" : "\n"
+  writeFileSync(target, `${current}${separator}${lines.join("\n")}\n`)
+  console.log(
+    `${packageDir}: в .env добавлены переменные: ${missing.map(([key]) => key).join(", ")}`
+  )
+}
+
 function prepareEnv(packageDir) {
   const example = join(root, packageDir, ".env.example")
   const target = join(root, packageDir, ".env")
@@ -32,13 +62,15 @@ function prepareEnv(packageDir) {
     return
   }
   if (existsSync(target)) {
-    console.log(`${packageDir}: .env уже есть, не трогаю`)
+    addMissingKeys(example, target, packageDir)
     return
   }
   copyFileSync(example, target)
   const content = readFileSync(target, "utf8")
-  const secret = randomBytes(48).toString("hex")
-  writeFileSync(target, content.replace(/^JWT_SECRET=.*$/m, `JWT_SECRET=${secret}`))
+  writeFileSync(
+    target,
+    content.replace(/^JWT_SECRET=.*$/m, `JWT_SECRET=${withSecret("JWT_SECRET")}`)
+  )
   console.log(`${packageDir}: создан .env (JWT_SECRET сгенерирован)`)
 }
 

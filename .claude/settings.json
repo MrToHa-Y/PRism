@@ -25,6 +25,14 @@
       "Bash(git add docs/*)",
       "Bash(git commit *)"
     ],
-    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./**/secrets/**)"]
+    "deny": [
+      "Read(./**/.env)",
+      "Read(./**/.env.local)",
+      "Read(./**/.env.*.local)",
+      "Read(./**/.env.development)",
+      "Read(./**/.env.production)",
+      "Read(./**/.env.test)",
+      "Read(./**/secrets/**)"
+    ]
   }
 }
