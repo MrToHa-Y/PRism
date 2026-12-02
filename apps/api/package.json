@@ -1,0 +1,10 @@
+{
+  "name": "@prism/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PRism REST API, worker and analysis engine",
+  "dependencies": {
+    "@prism/shared": "*"
+  }
+}

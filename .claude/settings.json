@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__figma",
+      "mcp__ittybitty",
+      "WebSearch",
+      "WebFetch(domain:fonts.google.com)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:lucide.dev)",
+      "WebFetch(domain:ittybitty.dev)",
+      "WebFetch(domain:prism.tappypotato.com)",
+      "WebFetch(domain:seer-js.com)",
+      "WebFetch(domain:striktly.com)",
+      "WebFetch(domain:www.threejslab.com)",
+      "WebFetch(domain:help.figma.com)",
+      "WebFetch(domain:developers.figma.com)",
+      "WebFetch(domain:code.claude.com)",
+      "Read(./docs/**)",
+      "Edit(./docs/**)",
+      "Write(./docs/**)",
+      "Bash(mkdir *)",
+      "Bash(ls *)",
+      "Bash(git status)",
+      "Bash(git add docs/*)",
+      "Bash(git commit *)"
+    ],
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./**/secrets/**)"]
+  }
+}

@@ -1,0 +1,29 @@
+# Журнал дизайна PRism
+
+Файл Figma: https://www.figma.com/design/RCZfmsCeWAym4wKTOu9cBB (рабочая копия «PRism — Design»; исходный файл sgpTzYuidNAulrFnprF9eP был пустым и не изменялся)
+
+| Дата | Шаг | Что сделано | Фрейм | Что осталось |
+|---|---|---|---|---|
+| 2026-12-02 | Ресерч | Проверены лицензии ittybitty (MIT), TappyPrism/Radiant (MIT), шрифты (OFL), Lucide (ISC); разобраны Linear (LCH-поверхности), Vercel Prism, 21st.dev Glass Prism Hero. Итог — docs/design-research.md | — | Скриншоты находок в research/ (нужен браузер) |
+| 2026-12-02 | П-1 Структура | Создан файл и 12 страниц по 14.1 | 00 Cover … 99 Archive | Обложка — в конце |
+| 2026-12-02 | П-2 Переменные | Primitives (64, скрыты), Semantic (49, моды Dark/Projector, алиасы, scopes, WEB-синтаксис var(--…)), Spacing, Radius, Size; fx/grain (bool) и fx/beam-scale | Variables | — |
+| 2026-12-02 | П-3 Стили | 17 текстовых стилей (5.2.2 + mono/lg, brand/wordmark), 9 эффектов (glass/card, glass/modal, elevation/1–3, glow/sm, glow/lg, blur/ray-halo, grain), paint-стили spectrum/full (+vertical, angular), glass/card-fill, glass/modal-fill, glass/prism-fill, glass/flute, light/ray; 4 сетки | 02 Foundations | — |
+| 2026-12-02 | П-4 Иконки и глифы | 36 иконок Lucide (SVG lucide-static 0.460, stroke 1.5 при 20 px), 7 глифов категорий, логотип, 3 иконки вердиктов, спиннер-призма | 02 Foundations / Foundations / Board | — |
+| 2026-12-02 | Foundations board | Палитра «было → стало» (Tailwind → OKLCH), графит, вердикты, spectrum/full, шкала типографики, отступы, радиусы, иконки | node 6:2 | — |
+| 2026-12-02 | П-5 Контролы | Button (4 варианта × 3 размера + hover/disabled, свойства label/iconLeft/iconRight/icon), IconButton, Input (5 состояний, фокус — спектральное кольцо), Search, Kbd, Checkbox, Toggle, Tab (underline/segmented), Avatar, Slider (single, range-thresholds) | 03 Components | Select, Textarea, Radio |
+| 2026-12-02 | П-6 Бейджи и навигация | Badge / Verdict (3×3), Category (7), Status, Trace, Decision, Trust; Tooltip, Toast, InlineAlert; Sidebar / Item, Sidebar, Topbar, Breadcrumbs, QueueIndicator, Pagination | 03 Components | Modal, ConfirmDialog, CommandPalette |
+| 2026-12-02 | П-7 PrismBeam | Prism / Beam 880×320: clean (α 5.92°), review (α 13.84°), slop (α 22.72°), loading, error. Углы θᵢ и толщины tᵢ = 1.5 + 0.5·pᵢ по формулам 8.1; score < 30 — цвет поверх белого с непрозрачностью score/30; подписи разведены с шагом ≥ 22 px | 04 Signature, node 11:264 | Размеры landing/compact отдельными компонентами |
+| 2026-12-02 | П-8 Сигнатурные | SpectrumBar (6 эталонных PR), ScoreGauge (CLEAN/REVIEW/SLOP, пороги 30/60), LightPassProgress (5 стадий), RefractionBackground (landing, auth с рифлёным стеклом, app, void с лучами; зерно привязано к fx/grain) | 04 Signature | — |
+| 2026-12-02 | П-9 Доменные | EvidenceBlock, SignalRow (7 категорий × expanded), LlmOpinionCard, AuthorMiniProfile, CommitHistory, AnalysisRow (6 PR + selected + running), KpiCard (4), DecisionPanel (pending/decided/readonly), CommentGenerator | 03 Components | RepoCard, AuditEvent, SessionRow |
+| 2026-12-02 | П-10 Отчёт | App / Report / Default, PR #427: шапка, SpectrumBar header, PrismBeam, 10 сигналов (сумма 78), LLM, комментарий, история коммитов, ScoreGauge, решение, автор, служебная строка | 06 Screens — App, node 16:2 | Варианты Running и Failed |
+| 2026-12-02 | П-11 Лендинг | Public / Landing / Desktop: hero со стеклянной призмой (Figma Glass — только тут) и лучом через всю ширину, факты, «Как это работает», 7 категорий, сравнение, 6 эталонных PR, принципы, CTA на рифлёном стекле, футер | 05 Screens — Public, node 17:2 | Hero-призма: заменить на рендер (8.6) |
+| 2026-12-02 | П-12 Входящие | App / Inbox / Default: виды, фильтры, live-баннер, таблица из AnalysisRow, подсказки клавиатуры, пагинация, панель массовых действий | 06 Screens — App, node 21:691 | Мобильная версия |
+| 2026-12-02 | П-13 Дашборд | App / Dashboard / Default: 4 KPI, тренд вердиктов (stacked area), donut решений, топ сигналов, последние анализы | 06 Screens — App, node 22:1207 | Пустое состояние, скелетоны |
+| 2026-12-02 | П-15 Вход и регистрация | Public / Login, Public / Register на RefractionBackground auth; индикатор пароля белыми сегментами | 05 Screens — Public, nodes 24:266, 24:362 | Ошибки 401/429/409 |
+| 2026-12-02 | П-14 Правила + симулятор | Admin / Rules / Simulator: 20 правил в 7 группах (RuleRow), 3 изменённых веса, SimulatorPanel «Сейчас / Если применить», 14 PR меняют вердикт, прилипающая панель изменений; компоненты RuleRow, SimulatorPanel | 07 Screens — Admin, node 26:2 | — |
+| 2026-12-02 | П-10 (состояния) | App / Report / Running (LightPassProgress, скелетон сигналов) и App / Report / Failed (призма-ошибка, InlineAlert) | 06 Screens — App, nodes 28:1971, 28:2439 | — |
+| 2026-12-02 | П-16 Новый анализ | App / New analysis / Queued: ссылка, распознанный чип, опции, прогресс «201 Created · QUEUED», недавние анализы | 06 Screens — App, node 30:1931 | Ошибки 400/404/409/429 |
+| 2026-12-02 | П-21 Состояния | 404 (хроматическая аберрация), 403, 500 на фоне void; пустые состояния, ErrorState, скелетон, модалка «Сессия истекла», тосты SSE | 09 States, nodes 28:2, 28:45, 28:70, 28:101 | — |
+| 2026-12-02 | П-21 Мобильные | Mobile / Report (PrismBeam compact, нижняя панель решения), Mobile / Inbox (карточки, нижняя навигация) | 08 Mobile, nodes 32:99, 32:301 | Лендинг, вход, меню |
+| 2026-12-02 | Обложка | 00 Cover 1920×1080: PRism, PrismBeam SLOP, «Цвет — это данные» | 00 Cover, node 28:240 | Миниатюру файла назначить вручную (Set as thumbnail) |
+| 2026-12-02 | Осталось по плану | Демо-отчёт, Каталог правил, Репозитории, Репозиторий, Контрибьютор, Настройки, Доверие, Пользователи, Аудит, Система; мудборд (твои 4 референса); прототип 14.6; рендер hero-призмы; ручная полировка 14.8 | — | — |

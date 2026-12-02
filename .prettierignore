@@ -1,0 +1,7 @@
+migrations
+fixtures
+coverage
+dist
+package-lock.json
+docs
+prism-design-kit
