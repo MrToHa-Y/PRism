@@ -202,3 +202,41 @@
 - ADR 0006 (роль из токена, смена роли действует со следующего access-токена) — в Фазе 17 вместе с остальными ADR.
 
 **Дальше:** Фаза 5 — GitHub-клиент (live + fixtures), 6 эталонных PR, контекст анализа.
+
+## Фаза 5. GitHub-клиент и фикстуры — 2026-12-02
+
+**Сделано**
+
+- Зависимость `octokit` 5 (есть в Части C ТЗ). `npm audit --omit=dev` — 0 уязвимостей.
+- `integrations/github/client.js`: `getGithubClient()` выбирает режим по `GITHUB_MODE`; `createTokenOctokit()` — Octokit с выключенными автоповторами (ошибку лимита получаем сразу, ждать будет очередь).
+- `fixtures-client.js`: чтение `fixtures/github/index.json` и восьми файлов на PR, обратный индекс «логин → папка», копии через `structuredClone`; неизвестный PR → 404 `PR_NOT_FOUND` со списком доступных; `fixedNow = capturedAt`, поэтому результаты фикстур не стареют.
+- `live-client.js`: тот же контракт поверх Octokit; пагинация итератором с пределом 3000 файлов и 250 коммитов; `translateGithubError`: 404 → код вызывающего, 429 и 403 с исчерпанным или вторичным лимитом → 429 `GITHUB_RATE_LIMITED` с `resetAt`, 401 и сеть → 502 `GITHUB_UNAVAILABLE`.
+- `rate-limit.js`: снимок остатка `core` и `search` после каждого ответа, `delayUntilReset(error)`.
+- `cache.js`: кэш в памяти с TTL и объединением одинаковых запросов; профиль, репозитории и последние PR автора — 24 ч, PR за сутки — 10 мин; ошибки не кэшируются.
+- `app.js`: заготовка GitHub App за флагом `GITHUB_APP` (`getGithubApp`, `getInstallationOctokit`, `listInstallationRepos`); при выключенном флаге возвращает `null`.
+- 6 папок фикстур под таблицу 3.17.1 + `index.json` (вымышленные `openfield/tinyparse` и `openfield/kvcache`). Числа подобраны под формулы каталога 3.8.3, чтобы в Фазе 6 получились ровно 8 / 14 / 41 / 66 / 78 / 72: описание #418 — 2520 символов, доля комментариев #421 — 51,6%, #427 — 52% (13 из 25), у #425 9 эмодзи, 24 PR за сутки и 4 смерженных из 30 и т.д.
+- `scripts/record-fixtures.js` (`npm run fixtures:record -- owner/repo#N папка`): запись живого PR в фикстуру; без `GITHUB_TOKEN` не запускается.
+- `analyzer/context.js`: `buildContext` (сначала PR, затем 7 запросов параллельно), нормализация в формат 3.7.3 со значениями по умолчанию, `parseCoAuthors`.
+- `analyzer/metrics.js` + `dictionaries/file-patterns.js`: `classifyFile`, `isSensitiveFile`, `isCommentLine`, `addedLines`, `computeDiffMetrics`.
+- README: `src/integrations/github`, `src/analyzer`, `fixtures`.
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| `buildContext` по 6 эталонным PR в режиме фикстур | Полный контекст (8 разделов, все поля файлов) для всех 6; ключевые числа сверены с таблицей 3.17.1 в `github-client.test.js` |
+| Неизвестный PR → `PR_NOT_FOUND` | 404 `PR_NOT_FOUND`, в сообщении список доступных PR |
+| `metrics.test.js` | Зелёный (типы файлов, комментарии по языкам, метрики, граничные случаи) |
+| `npm test -w @prism/api` | 11 файлов, 179 тестов — зелёные |
+| Покрытие analyzer | 100% строк, 96% ветвей |
+| Живой режим без сети | Octokit создаётся, `getGithubClient()` в `live` отдаёт live-клиент, `getGithubApp()` при выключенном флаге — `null`; запросы к GitHub не отправлялись |
+| `npm run lint`, `prettier --check .` | 0 ошибок |
+
+**Найдено и исправлено:** `requirements.txt` классифицировался как документ из-за `.txt`; теперь зависимости и Docker проверяются раньше документов.
+
+**Замечания**
+
+- `capturedAt` общий для всех фикстур; при записи живого PR скрипт напоминает его проверить.
+- Кэш пока в памяти процесса; перенос в Redis — в фазе очереди.
+
+**Дальше:** Фаза 6 — движок анализа: 20 правил, скоринг, точные баллы по эталонным фикстурам.

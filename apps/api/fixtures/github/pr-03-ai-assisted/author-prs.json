@@ -1,0 +1,180 @@
+{
+  "total_count": 25,
+  "items": [
+    {
+      "repository_url": "https://api.github.com/repos/someorg-1/lib-1",
+      "created_at": "2026-12-01T10:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-12-01T15:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-2/lib-2",
+      "created_at": "2026-11-28T22:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-29T03:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-3/lib-3",
+      "created_at": "2026-11-26T10:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-26T15:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-4/lib-4",
+      "created_at": "2026-11-23T22:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-24T03:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-5/lib-5",
+      "created_at": "2026-11-21T10:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-21T15:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-6/lib-6",
+      "created_at": "2026-11-18T22:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-19T03:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-7/lib-7",
+      "created_at": "2026-11-16T10:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-16T15:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-8/lib-8",
+      "created_at": "2026-11-13T22:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-14T03:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-9/lib-9",
+      "created_at": "2026-11-11T10:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-11T15:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-10/lib-10",
+      "created_at": "2026-11-08T22:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-09T03:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-11/lib-11",
+      "created_at": "2026-11-06T10:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-06T15:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-12/lib-12",
+      "created_at": "2026-11-03T22:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-04T03:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-13/lib-13",
+      "created_at": "2026-11-01T10:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-11-01T15:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-14/lib-14",
+      "created_at": "2026-10-29T22:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-10-30T03:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-15/lib-15",
+      "created_at": "2026-10-27T10:00:00Z",
+      "pull_request": {
+        "merged_at": "2026-10-27T15:00:00Z"
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-16/lib-16",
+      "created_at": "2026-10-24T22:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-17/lib-17",
+      "created_at": "2026-10-22T10:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-18/lib-18",
+      "created_at": "2026-10-19T22:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-19/lib-19",
+      "created_at": "2026-10-17T10:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-20/lib-20",
+      "created_at": "2026-10-14T22:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-21/lib-21",
+      "created_at": "2026-10-12T10:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-22/lib-22",
+      "created_at": "2026-10-09T22:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-23/lib-23",
+      "created_at": "2026-10-07T10:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-24/lib-24",
+      "created_at": "2026-10-04T22:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    },
+    {
+      "repository_url": "https://api.github.com/repos/someorg-25/lib-25",
+      "created_at": "2026-10-02T10:00:00Z",
+      "pull_request": {
+        "merged_at": null
+      }
+    }
+  ]
+}

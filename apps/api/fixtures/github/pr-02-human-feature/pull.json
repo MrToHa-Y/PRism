@@ -1,0 +1,29 @@
+{
+  "number": 418,
+  "state": "open",
+  "title": "Add streaming parser API",
+  "body": "Closes #390\n\n## Motivation\n\nRight now `parse()` needs the whole input in memory. For log files and data dumps over a few hundred megabytes this means the process either runs out of memory or spends most of its time in GC. Several people asked for a way to feed the parser piece by piece, and the issue above has a good list of use cases.\n\n## What this adds\n\nA `StreamParser` class that accepts chunks of any size and emits tokens as soon as they are complete. A token that crosses a chunk boundary is kept in a small carry buffer until the next chunk arrives. The existing `parse()` is untouched and still the default.\n\nThere is also a `parseStream(source)` helper that pipes a Node readable stream into the parser and returns it, so the simple case is one line.\n\n## Design notes\n\n- The chunker splits on byte boundaries but never inside a UTF-8 sequence. It looks at the last three bytes of a chunk to decide how much to carry over.\n- Events are plain objects with `type`, `value` and `position`. I kept them the same shape as the tokens returned by `tokenize()` so existing code can reuse its handlers.\n- Backpressure works through the normal stream mechanics: if the consumer stops reading, `write()` returns false and the producer waits.\n- Errors are emitted once with the line and column of the failing token. After an error the parser ignores further input.\n\n## API\n\n```js\nimport { parseStream } from \"tinyparse\"\n\nconst parser = parseStream(fs.createReadStream(\"big.log\"))\nparser.on(\"token\", (token) => count += 1)\nparser.on(\"end\", () => console.log(count))\n```\n\n## Docs\n\nNew pages under `docs/streaming/` and `docs/api/`, plus a short section in the README and a changelog entry. The pages cover chunk sizes, events, backpressure, errors and the difference between Node and web streams.\n\n## Tests\n\nI have not added tests in this PR yet. I tested by hand on a 2 GB log file and on the fixtures from the test folder split into random chunks. I would like to agree on the API first and then add proper tests in a follow-up, if that works for you.\n\n## Numbers\n\nOn a 500 MB file memory stays under 40 MB, compared with about 1.9 GB for `parse()`. Throughput is about 8 percent lower than `parse()` because of the boundary checks.\n\n## Compatibility\n\nWorks on Node 20 and later. No new dependencies. The public API of `parse()` and `tokenize()` does not change, so this can go out in a minor release.\n\nHappy to rename anything if the names do not fit the rest of the library. Thanks for taking a look. Open to all ideas.",
+  "user": {
+    "login": "lena-dev"
+  },
+  "head": {
+    "ref": "feature/streaming-api",
+    "sha": "e0207e4137f6095ee7155af164ee5521f61d908c",
+    "repo": {
+      "full_name": "lena-dev/tinyparse"
+    }
+  },
+  "base": {
+    "ref": "main",
+    "repo": {
+      "full_name": "openfield/tinyparse",
+      "default_branch": "main"
+    }
+  },
+  "additions": 1192,
+  "deletions": 8,
+  "changed_files": 20,
+  "draft": false,
+  "html_url": "https://github.com/openfield/tinyparse/pull/418",
+  "created_at": "2026-11-30T06:00:00Z"
+}

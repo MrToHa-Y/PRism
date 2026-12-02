@@ -1,0 +1,26 @@
+[
+  {
+    "filename": "src/tokenizer.js",
+    "status": "modified",
+    "additions": 6,
+    "deletions": 3,
+    "changes": 9,
+    "patch": "@@ -41,7 +41,10 @@\n   while (cursor.index < input.length) {\n     const char = input[cursor.index]\n-    if (char === \"\\\\\") {\n-      cursor.advance()\n-      cursor.advance()\n+    if (char === \"\\\\\") {\n+      // the escaped character belongs to the same token\n+      cursor.advance(2)\n+      continue\n+    }\n+    if (cursor.index >= input.length) {\n       break\n     }"
+  },
+  {
+    "filename": "src/cursor.js",
+    "status": "modified",
+    "additions": 2,
+    "deletions": 1,
+    "changes": 3,
+    "patch": "@@ -12,3 +12,4 @@\n   advance(step = 1) {\n-    this.index++\n+    this.index += step\n+    this.column += step\n   }"
+  },
+  {
+    "filename": "src/position.js",
+    "status": "modified",
+    "additions": 3,
+    "deletions": 1,
+    "changes": 4,
+    "patch": "@@ -7,3 +7,5 @@\n export function positionOf(cursor) {\n-  return { line: cursor.line, column: cursor.column - 1 }\n+  const column = Math.max(1, cursor.column)\n+  return { line: cursor.line, column }\n+\n }"
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "sha": "a165e00d8bdb421fe0d21805175ef6006d647609",
+    "commit": {
+      "message": "Fix off-by-one for trailing escape in tokenizer\n\nThe escape branch moved the cursor twice, so the last character was lost\nwhen the input ended with a backslash.",
+      "author": {
+        "name": "Mikhail Kozlov",
+        "email": "mkozlov@users.noreply.github.com",
+        "date": "2026-12-02T07:00:00Z"
+      }
+    },
+    "author": {
+      "login": "mkozlov"
+    }
+  }
+]

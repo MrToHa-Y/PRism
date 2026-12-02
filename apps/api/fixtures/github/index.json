@@ -1,0 +1,33 @@
+{
+  "capturedAt": "2026-12-02T10:00:00.000Z",
+  "pulls": {
+    "openfield/tinyparse#412": "pr-01-human-fix",
+    "openfield/tinyparse#418": "pr-02-human-feature",
+    "openfield/tinyparse#421": "pr-03-ai-assisted",
+    "openfield/tinyparse#425": "pr-04-slop-readme",
+    "openfield/tinyparse#427": "pr-05-phantom-fix",
+    "openfield/kvcache#88": "pr-06-suspicious-ci"
+  },
+  "repositories": [
+    {
+      "id": 812345601,
+      "full_name": "openfield/tinyparse",
+      "name": "tinyparse",
+      "owner": {
+        "login": "openfield"
+      },
+      "default_branch": "main",
+      "private": false
+    },
+    {
+      "id": 812345602,
+      "full_name": "openfield/kvcache",
+      "name": "kvcache",
+      "owner": {
+        "login": "openfield"
+      },
+      "default_branch": "main",
+      "private": false
+    }
+  ]
+}

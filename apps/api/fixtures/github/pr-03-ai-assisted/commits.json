@@ -1,0 +1,30 @@
+[
+  {
+    "sha": "a314c7eba0be3059b8fe83b93f66b8a4fc5a485d",
+    "commit": {
+      "message": "Refactor parse error messages to a single format\n\nError messages in tinyparse were written over several years and did not follow\none style. Some messages ended with a period, some started with a capital letter,\nsome named the offending token and some did not. Tests compared exact strings,\nso every wording change broke a handful of unrelated tests.\n\nThis commit introduces createError(code, format) which builds every message from\nthe error code, the token type and the line number. All 48 error codes keep their\nnumbers, so code that branches on error.code keeps working. Messages are now in\nlower case, have no trailing period and always mention the token type. When the\ntoken is missing, for example at the end of the input, the helper falls back to\nthe word \"input\" instead of printing undefined.\n\nThe messages module is reorganised so that each entry has a short comment that\nexplains when the error is raised. The errors module now only maps codes to\nmessages and contains no formatting logic of its own.\n\nTests now check the message format with a regular expression instead of exact\nstrings, which makes them independent of small wording changes.\n\nCo-authored-by: Copilot <175728472+Copilot@users.noreply.github.com>",
+      "author": {
+        "name": "Tina Chen",
+        "email": "tchen@users.noreply.github.com",
+        "date": "2026-12-02T07:00:00Z"
+      }
+    },
+    "author": {
+      "login": "tchen"
+    }
+  },
+  {
+    "sha": "a1460f1071ef0e3824b27adc8ec58f93181a8756",
+    "commit": {
+      "message": "Update tests for the new message format",
+      "author": {
+        "name": "Tina Chen",
+        "email": "tchen@users.noreply.github.com",
+        "date": "2026-12-02T07:00:00Z"
+      }
+    },
+    "author": {
+      "login": "tchen"
+    }
+  }
+]

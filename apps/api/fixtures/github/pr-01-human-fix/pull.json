@@ -1,0 +1,29 @@
+{
+  "number": 412,
+  "state": "open",
+  "title": "Fix off-by-one in tokenizer when input ends with escape",
+  "body": "The tokenizer drops the last character when the input ends with a backslash, so `parse(\"a\\\\\")` returns `a` instead of `a\\`. The escape branch moved the cursor twice and the loop condition compared against the old length.\n\nI moved the cursor update into one place and changed the bounds check. The column reported for the trailing token was also off by one, so I fixed that too.\n\nChecked by hand with the inputs from the bug report.",
+  "user": {
+    "login": "mkozlov"
+  },
+  "head": {
+    "ref": "fix/trailing-escape",
+    "sha": "69fbcff24d501d57fd14aff8ba18c261e1468584",
+    "repo": {
+      "full_name": "mkozlov/tinyparse"
+    }
+  },
+  "base": {
+    "ref": "main",
+    "repo": {
+      "full_name": "openfield/tinyparse",
+      "default_branch": "main"
+    }
+  },
+  "additions": 11,
+  "deletions": 5,
+  "changed_files": 3,
+  "draft": false,
+  "html_url": "https://github.com/openfield/tinyparse/pull/412",
+  "created_at": "2026-12-01T04:00:00Z"
+}

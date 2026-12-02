@@ -1,0 +1,58 @@
+[
+  {
+    "sha": "0f41fe252c8474b12865c8307d05e69f50134d43",
+    "commit": {
+      "message": "Add StreamParser with chunked input",
+      "author": {
+        "name": "Elena Sokolova",
+        "email": "lena-dev@users.noreply.github.com",
+        "date": "2026-12-02T07:00:00Z"
+      }
+    },
+    "author": {
+      "login": "lena-dev"
+    }
+  },
+  {
+    "sha": "c6a4fcf1915ed121b6e7038ad9f2a9dbcff529f3",
+    "commit": {
+      "message": "Emit events for tokens split across chunks",
+      "author": {
+        "name": "Elena Sokolova",
+        "email": "lena-dev@users.noreply.github.com",
+        "date": "2026-12-02T07:00:00Z"
+      }
+    },
+    "author": {
+      "login": "lena-dev"
+    }
+  },
+  {
+    "sha": "1b60e1317e3efba8ee64329072111cff4efb9a66",
+    "commit": {
+      "message": "Export parseStream from the package entry",
+      "author": {
+        "name": "Elena Sokolova",
+        "email": "lena-dev@users.noreply.github.com",
+        "date": "2026-12-02T07:00:00Z"
+      }
+    },
+    "author": {
+      "login": "lena-dev"
+    }
+  },
+  {
+    "sha": "2054a6252b71974c5c12f1aedd7bbd4927052162",
+    "commit": {
+      "message": "Document the streaming API",
+      "author": {
+        "name": "Elena Sokolova",
+        "email": "lena-dev@users.noreply.github.com",
+        "date": "2026-12-02T07:00:00Z"
+      }
+    },
+    "author": {
+      "login": "lena-dev"
+    }
+  }
+]
