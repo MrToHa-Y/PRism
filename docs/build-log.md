@@ -56,3 +56,33 @@
 1. Установить Docker Desktop — без PostgreSQL и Redis нельзя пройти Фазы 2, 7, 8 и далее.
 2. Обновить Node до 24 LTS (`.nvmrc`); на 22 всё работает, но с предупреждением.
 3. Удалить пустую папку `prism-design-kit/` (её содержимое уже в корне; она исключена из git через `.git/info/exclude`).
+
+## Фаза 1. Общий пакет `@prism/shared` — 2026-12-02
+
+**Сделано**
+
+- `zod.js` — один экземпляр Zod 4 с `extendZodWithOpenApi`.
+- `constants/`: `enums.js` (роли, вердикты, решения, статусы, стадии, триггеры, LLM, доверие, сигналы, тоны комментария, справочник кодов ошибок 3.3), `categories.js` (7 категорий, `SPECTRUM_ORDER` llm → author, `emptyCategoryPoints`), `rules.js` (20 кодов из каталога 3.8.3, категории, веса по умолчанию; `AGENT_TRACE` = 0), `flags.js`.
+- `schemas/`: common, user, auth, analysis, repository, rule, trust, stats, audit, system — тела запросов `.strict()`, query с `coerce`, перекрёстные проверки (`review < slop`, `minScore ≤ maxScore`, новый пароль ≠ старый), схемы ответов для Swagger. Сообщения — по-русски.
+- `scoring/verdict.js` — `verdictFor`, `roundScore`, `roundPoints`.
+- `prism/geometry.js` — `spreadAngle`, `rayAngles`, `rayThickness`, `whiteness`, `buildRays`, `layoutLabels` (формулы брифа 8.1; для скора 78 — ±22,72°, совпадает с PrismBeam в Figma).
+- `utils/parsePrUrl.js` — ссылки с `/files`, `/commits/sha`, `?query`, `#anchor`; отбрасывает issues, чужие домены, `..`.
+- README пакета с объяснением принципов и примерами.
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| `npm test -w @prism/shared` | 4 файла, 64 теста — зелёные |
+| `registerBody.safeParse({ ..., role: "ADMIN" })` | Ошибка `unrecognized_keys` (тест `schemas.test.js`) |
+| `verdictFor(29/30/59/60)` | CLEAN / REVIEW / REVIEW / SLOP |
+| `parsePrUrl` с `/files` и `?query` | Разбирает (10 валидных вариантов, 13 невалидных) |
+| Покрытие | 99,8% строк, 97,1% ветвей |
+| `npm run lint`, Prettier | 0 ошибок |
+
+**Заметки**
+
+- `npm audit` показывает уязвимости средней тяжести в Vitest 3 (только dev-зависимость, исправлены в Vitest 4/5). Часть C фиксирует Vitest 3; требование 5.7 (`npm audit --omit=dev` без high/critical) выполняется.
+- Каталог правил в ТЗ (3.8.3) немного отличается от кодов, которые я придумал для макетов Figma (`BRANCH_GENERIC_NAME`, `COMMIT_SINGLE_HUGE`, `LLM_LOW_EFFORT`). Источник правды — ТЗ; интерфейс в Фазах 13–15 берёт коды из `RULE_CODES`.
+
+**Дальше:** Фаза 2 — Prisma и PostgreSQL. Нужен Docker (или локальный PostgreSQL 17).

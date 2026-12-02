@@ -1,0 +1,9 @@
+export const FLAG_NAMES = [
+  "AUTH_REFRESH",
+  "GITHUB_APP",
+  "QUEUE_ENABLED",
+  "LLM_ENABLED",
+  "CHECK_RUNS",
+  "METRICS_ENABLED",
+  "DEMO_MODE"
+]
