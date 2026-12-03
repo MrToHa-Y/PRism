@@ -1,0 +1,92 @@
+name: prism
+
+x-api: &api
+  image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER is not set}/prism-api:${TAG:-latest}
+  env_file: .env.prod
+  environment:
+    NODE_ENV: production
+    TRUST_PROXY: "true"
+    GITHUB_APP_PRIVATE_KEY_PATH: /run/secrets/github-app.pem
+  volumes:
+    - ./secrets/github-app.pem:/run/secrets/github-app.pem:ro
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-prism}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
+      POSTGRES_DB: ${POSTGRES_DB:-prism}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-prism} -d ${POSTGRES_DB:-prism}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER is not set}/prism-api:${TAG:-latest}-migrate
+    env_file: .env.prod
+    environment:
+      NODE_ENV: production
+    command: ["sh", "-c", "npx prisma migrate deploy && node scripts/seed-rules.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *api
+    command: ["node", "src/worker.js"]
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  caddy:
+    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER is not set}/prism-web:${TAG:-latest}
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is not set}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

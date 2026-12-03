@@ -1,0 +1,117 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag (empty means the commit SHA)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_DOMAIN: ${{ secrets.DEPLOY_DOMAIN }}
+
+    steps:
+      - name: Check deploy secrets
+        id: check
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_DOMAIN" ]; then
+            echo "::notice::Deploy secrets are not set (DEPLOY_HOST, DEPLOY_USER, DEPLOY_KEY, DEPLOY_DOMAIN). Nothing to deploy."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve image names
+        if: steps.check.outputs.enabled == 'true'
+        id: meta
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+        run: |
+          tag="${TAG_INPUT:-$GITHUB_SHA}"
+          if ! [[ "$tag" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then
+            echo "::error::Tag may contain only letters, digits, dot, dash and underscore"
+            exit 1
+          fi
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.enabled == 'true'
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.check.outputs.enabled == 'true'
+
+      - uses: docker/login-action@v3
+        if: steps.check.outputs.enabled == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API
+        if: steps.check.outputs.enabled == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: runtime
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/prism-api:${{ steps.meta.outputs.tag }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/prism-api:latest
+
+      - name: Build and push migrations
+        if: steps.check.outputs.enabled == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: migrate
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/prism-api:${{ steps.meta.outputs.tag }}-migrate
+            ghcr.io/${{ steps.meta.outputs.owner }}/prism-api:latest-migrate
+
+      - name: Build and push web
+        if: steps.check.outputs.enabled == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          target: caddy
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/prism-web:${{ steps.meta.outputs.tag }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/prism-web:latest
+
+      - name: Deploy over SSH
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd ~/prism && git pull --ff-only && ./infra/scripts/deploy.sh '$TAG'"
+
+      - name: Smoke check
+        if: steps.check.outputs.enabled == 'true'
+        run: ./infra/scripts/smoke.sh "https://$DEPLOY_DOMAIN"

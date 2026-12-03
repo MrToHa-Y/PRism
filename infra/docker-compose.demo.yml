@@ -1,0 +1,113 @@
+name: prism-demo
+
+x-api-build: &api-build
+  context: ..
+  dockerfile: apps/api/Dockerfile
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "3000"
+  APP_URL: http://localhost:8080
+  CORS_ORIGIN: ${PRISM_CORS_ORIGIN:-http://localhost:8080}
+  TRUST_PROXY: "true"
+  DATABASE_URL: postgresql://prism:prism@postgres:5432/prism
+  REDIS_URL: redis://redis:6379
+  JWT_SECRET: ${PRISM_JWT_SECRET:?PRISM_JWT_SECRET is not set, run npm run demo}
+  BCRYPT_COST: "10"
+  GITHUB_MODE: fixtures
+  GITHUB_APP: "false"
+  LLM_PROVIDER: cached
+  LLM_ENABLED: "true"
+  AUTH_REFRESH: "true"
+  QUEUE_ENABLED: "true"
+  CHECK_RUNS: "false"
+  METRICS_ENABLED: "true"
+  DEMO_MODE: "true"
+  SEED_DEMO_HISTORY: "true"
+  WORKER_CONCURRENCY: "2"
+  LOG_LEVEL: info
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: prism
+      POSTGRES_PASSWORD: prism
+      POSTGRES_DB: prism
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prism -d prism"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      <<: *api-build
+      target: migrate
+    image: prism-migrate:demo
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      <<: *api-build
+      target: runtime
+    image: prism-api:demo
+    environment: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      <<: *api-build
+      target: runtime
+    image: prism-api:demo
+    command: ["node", "src/worker.js"]
+    environment: *api-env
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      target: runtime
+    image: prism-web:demo
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:

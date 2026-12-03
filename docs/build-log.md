@@ -719,3 +719,48 @@
 - Живых запросов к Gemini не было, `apps/api/.env` не читался, процессы `npm run dev` пользователя не затрагивались, вкладка Claude in Chrome закрыта.
 
 **Дальше:** Фаза 16 — Docker, Caddy, CI/CD.
+
+## Фаза 16. Docker, Caddy, CI и деплой — 2026-12-03
+
+**Сделано**
+
+- `apps/api/Dockerfile` — один многостадийный образ для API и воркера: `base` (`node:24-slim`, `openssl`, только `package.json` и lock-файл для кэша слоёв) → `deps` (`npm ci` для `@prism/api` и `@prism/shared`) → `build` (`prisma generate` под Linux) → цель `migrate` (`prisma migrate deploy && prisma db seed`) и цель `runtime` (`npm ci --omit=dev`, сгенерированный клиент из `build`, пользователь `node`, `HEALTHCHECK` через `fetch('/api/health')`). Отключены сетевые проверки обновлений Prisma и npm — для работы без интернета.
+- `apps/web/Dockerfile` — сборка Vite и две цели: `runtime` (nginx на 8080, для демо) и `caddy` (Caddy со статикой в `/srv/web`, для прода). `apps/web/nginx.conf`: SPA-фолбэк, `/api/` → `api:3000` с `proxy_buffering off` и таймаутом 1 ч для SSE, `X-Forwarded-*`, `/metrics` → 403, кэш `/assets/` на год, `/healthz`.
+- Корневой `.dockerignore`: без `node_modules`, `.env`, `*.pem`, `secrets`, тестов, `docs`, результатов сборки.
+- `infra/docker-compose.demo.yml` (проект `prism-demo`): postgres и redis (healthy) → migrate (`restart: "no"`) → api и worker (`service_completed_successfully`) → web на 8080 после healthy api. Наружу открыт только 8080. Окружение: `NODE_ENV=production`, `GITHUB_MODE=fixtures`, `LLM_PROVIDER=cached`, `QUEUE_ENABLED`, `DEMO_MODE`, `SEED_DEMO_HISTORY`, `TRUST_PROXY=true`.
+- `scripts/demo.js`: при первом запуске создаёт `infra/.env.demo` со случайным `JWT_SECRET` (в `.gitignore`) и передаёт его compose через `--env-file`; `up --build -d --wait`; режимы `down` (с томами) и `logs`; флаг `--public-url` добавляет адрес туннеля в `CORS_ORIGIN`. Убран `shell: true` (предупреждение DEP0190).
+- `.github/workflows/ci.yml`: push и pull request, сервисы PostgreSQL 17 и Redis 7 с healthcheck, Node из `.nvmrc` с кэшем npm, `npm ci` → lint → `prettier --check` → `prisma generate` → `prisma migrate deploy` → `test:coverage` всех пакетов → сборка веба → OpenAPI → покрытие артефактом.
+- Необязательные файлы: `infra/docker-compose.prod.yml` (образы из GHCR, Caddy 80/443, тома `pgdata`, `redisdata`, `caddy_data`, Redis `appendonly`, `restart: unless-stopped`), `infra/caddy/Caddyfile` по 3.20.3, `infra/.env.prod.example`, `infra/scripts/deploy.sh`, `smoke.sh`, `backup.sh` (7 копий), `.github/workflows/deploy.yml` (только `workflow_dispatch`; первый шаг проверяет секреты и без них завершается с пометкой «Nothing to deploy»; тег проверяется регулярным выражением и передаётся через `env`).
+- `apps/api/scripts/seed-rules.js` — для прода: только 20 правил через `upsert`, без демо-пользователей с известными паролями.
+- README: «Демо одной командой», «Показ по ссылке» (Cloudflare Quick Tunnel), «CI и деплой». `infra/README.md` — устройство образов, порядок старта, туннель, прод.
+
+**Проверки «Готово, когда»**
+
+| Критерий | Результат |
+|---|---|
+| `npm run demo` поднимает всё | Образы собраны с нуля (базовые образы и npm-пакеты скачаны при первой сборке), все сервисы healthy за одну команду, `migrate` завершился с кодом 0: 6 эталонов (8/14/41/66/78/72), 269 анализов истории за 60 дней, 2 пользователя, 20 правил, 3 репозитория |
+| http://localhost:8080 | Через nginx: `/healthz`, `/api/health`, `/api/ready`, `/api/rules`, `/api/demo/analyses` (6 отчётов), SPA-путь `/app/dashboard` и все ассеты из `index.html` — 200; `/metrics` — 403 |
+| Демо-вход и дашборд | `POST /api/auth/demo-login` → токен и cookie `prism_rt`; `/api/stats/overview?period=30d` → 147 анализов за 30 дней; `POST /api/auth/refresh` с Origin `localhost:8080` → 200, с чужим Origin → 403 |
+| Очередь и SSE | Анализ `kvcache#88` поставлен в очередь, воркер выполнил его (72 SLOP), события `analysis.created` → `RUNNING` → `DONE` пришли через nginx по одному, без буферизации |
+| Повторный запуск | Второй `npm run demo` пересобрал изменённые слои; сид идемпотентен (история заменена, не задублирована), предупреждений DEP0190 и баннера обновления Prisma нет |
+| Без интернета | По устройству: фикстуры GitHub, кэш LLM, `GITHUB_APP=false`, сетевые проверки обновлений отключены. Запуск с отключённой сетью отдельно не воспроизводился |
+| `docker compose config` | demo и prod валидны (prod — с временной копией `.env.prod.example`, удалена) |
+| CI на GitHub зелёный | **Не проверено:** удалённого репозитория нет, `git push` не выполнялся. Локально те же шаги: lint и prettier — 0 ошибок; тесты API 611 (покрытие 98,06 / 92,99 / 98,56 / 98,06), web 69, shared 64; `vite build` 12,4 с; OpenAPI — 45 путей |
+
+**Решения и отступления от ТЗ**
+
+- **Runtime на `node:24-slim`**, как в таблице файлов `apps/api` (а не alpine): у Prisma и `msgpackr-extract` готовые сборки под glibc.
+- **Цель `migrate` — отдельный образ** с CLI `prisma`, чтобы runtime остался без dev-зависимостей. Размеры: api 886 МБ, migrate 1,19 ГБ, web 105 МБ.
+- **В демо `NODE_ENV=production`**: проверяется тот же режим, что в проде (JSON-логи, `Secure`-cookie, запрет примерного `JWT_SECRET`). Chrome и Firefox принимают `Secure`-cookie на `http://localhost`; в Safari после перезагрузки придётся войти снова — описано в `infra/README.md`.
+- **Для туннеля нужен `--public-url`**: защита `/auth/refresh` по Origin иначе ответит 403 `BAD_ORIGIN`.
+- **Веб-образ для прода — Caddy со статикой внутри**, а не отдельный volume: один образ на релиз, откат — сменой тега.
+- **В прод-миграции не запускается полный сид**: у демо-аккаунтов известные пароли.
+- **В CI добавлены `prettier --check` и явный `prisma generate`**: npm 11 предупреждает о не одобренных install-скриптах, и полагаться на `postinstall` клиента Prisma ненадёжно.
+
+**Замечания**
+
+- Новые файлы сначала получили окончания CRLF (запись из Python на Windows) — приведены к LF; NUL и BOM не найдены.
+- Свой демо-стек после проверки остановлен `npm run demo:down` (тома удалены). Dev-контейнеры пользователя на 5433 и 6379 и процессы `npm run dev` не затрагивались; образы `prism-*:demo` остались в Docker, повторный запуск займёт меньше минуты.
+- Браузером страница на 8080 не открывалась — проверка по HTTP. Живых запросов к Gemini не было, `apps/api/.env` не читался.
+
+**Дальше:** Фаза 17 — финал: README со скриншотами, документация API, ADR, сценарий защиты и проверка по Части 5.

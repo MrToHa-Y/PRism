@@ -184,7 +184,34 @@ npm run webhooks   # терминал 2: smee.io → http://localhost:3000/api/w
 
 ## Демо одной командой
 
-`npm run demo` поднимет весь проект в контейнерах (API, воркер, веб, PostgreSQL, Redis, Caddy) на http://localhost:8080 без интернета. Файл `infra/docker-compose.demo.yml` появится в фазе 16; до этого используйте быстрый старт выше.
+Нужны Docker и Node.js 24 (скрипт запуска создаёт секрет и вызывает compose), `npm install` не требуется:
+
+```bash
+npm run demo        # сборка образов и запуск, ждёт готовности всех сервисов
+npm run demo:down   # остановить и удалить контейнеры вместе с базой
+```
+
+Через несколько минут (первая сборка) откроется http://localhost:8080: PostgreSQL, Redis, миграции с сидом, API, воркер и nginx со статикой веба. В базе — 6 эталонных отчётов, история анализов за 60 дней для дашборда и кнопка «Войти как демо-мейнтейнер». Работает без интернета: PR берутся из фикстур, мнения LLM — из кэша. Интернет нужен только для первой сборки, чтобы скачать базовые образы и npm-пакеты.
+
+Демо не мешает разработке: наружу открыт только порт 8080, база и Redis демо живут внутри сети compose. Случайный `JWT_SECRET` для демо создаётся в `infra/.env.demo` при первом запуске. Как устроены образы и порядок старта — [`infra/README.md`](infra/README.md).
+
+## Показ по ссылке
+
+Чтобы показать демо на чужом устройстве без сервера и домена, используйте Cloudflare Quick Tunnel — временный публичный адрес к порту на вашем компьютере, без регистрации:
+
+```bash
+npm run demo
+cloudflared tunnel --url http://localhost:8080
+# в выводе: https://<слова>.trycloudflare.com
+npm run demo -- --public-url https://<слова>.trycloudflare.com
+```
+
+Последняя команда добавляет адрес туннеля в `CORS_ORIGIN` и пересоздаёт API: без неё страницы откроются, но после перезагрузки вход сбросится — обновление сессии принимает запросы только с разрешённых адресов. Адрес туннеля меняется при каждом запуске `cloudflared`. `cloudflared` ставится с официального сайта Cloudflare (`winget install Cloudflare.cloudflared`, `brew install cloudflared`).
+
+## CI и деплой
+
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — на каждый push и pull request: PostgreSQL 17 и Redis 7 как сервисы, `npm ci`, ESLint, Prettier, миграции, тесты всех пакетов с покрытием (порог 80%), сборка веба, генерация OpenAPI, отчёт о покрытии артефактом.
+- [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — необязательный, только ручной запуск. Собирает образы в GHCR и выкатывает их на VPS по SSH. Если секреты `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KEY`, `DEPLOY_DOMAIN` не заданы, завершается без ошибки. Продакшен-конфигурация (Caddy с HTTPS, бэкапы) описана в [`infra/README.md`](infra/README.md).
 
 ## Переменные окружения
 
