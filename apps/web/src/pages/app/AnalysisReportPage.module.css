@@ -1,0 +1,97 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.skeletonHeader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.main,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--space-4));
+  gap: var(--space-4);
+  max-height: calc(100dvh - var(--topbar-height) - var(--space-6));
+  margin-right: calc(var(--space-2) * -1);
+  padding-right: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.prismCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  isolation: isolate;
+}
+
+.prismCard::before {
+  content: "";
+  position: absolute;
+  inset: 20% 30% 20% 40%;
+  z-index: -1;
+  border-radius: var(--radius-full);
+  background: var(--card-glow);
+  filter: blur(80px);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.traces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.traceNone {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.service {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .prismCard {
+    padding: var(--space-4);
+  }
+}

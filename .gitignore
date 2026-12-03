@@ -12,3 +12,5 @@ apps/api/openapi.json
 infra/backups/
 *.log
 .vite/
+
+docs/design-refs/examples references/IMG_20241109_121326.jpg

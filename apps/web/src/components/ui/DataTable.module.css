@@ -108,3 +108,7 @@
 .stateCell {
   padding: 0;
 }
+
+.compact .table {
+  table-layout: fixed;
+}

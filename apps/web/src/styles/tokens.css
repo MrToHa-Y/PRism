@@ -73,6 +73,12 @@
   --verdict-clean-glow: rgb(229 245 253 / 0.3);
   --verdict-review: #f3d2a4;
 
+  --chart-clean: #6f8fb0;
+  --chart-pending: #9aa0ab;
+  --chart-accepted: #4f74a0;
+  --chart-grid: rgb(255 255 255 / 0.06);
+  --chart-axis: rgb(255 255 255 / 0.4);
+
   --status-success: #68d7a1;
   --status-danger: #ef6661;
   --status-danger-soft: rgb(239 102 97 / 0.14);

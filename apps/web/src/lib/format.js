@@ -43,6 +43,15 @@ export function formatDay(value) {
   return date ? dayFormat.format(date).replace(/\s?г\.$/, "") : "—"
 }
 
+const shortDayFormat = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" })
+
+export function formatShortDay(value) {
+  const date = toDate(
+    typeof value === "string" && value.length === 10 ? `${value}T00:00:00` : value
+  )
+  return date ? shortDayFormat.format(date).replace(/\.$/, "") : "—"
+}
+
 function startOfDay(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 }
@@ -89,6 +98,12 @@ export function formatPoints(points) {
     return `+${text}`
   }
   return points < 0 ? `−${text}` : "0"
+}
+
+const strengthFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 })
+
+export function formatStrength(value) {
+  return Number.isFinite(Number(value)) ? strengthFormat.format(Number(value)) : "0"
 }
 
 export function formatScorePoints(points) {

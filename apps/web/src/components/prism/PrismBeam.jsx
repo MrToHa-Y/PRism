@@ -9,6 +9,9 @@ import {
 import { useState } from "react"
 import { Button } from "@/components/ui/Button.jsx"
 import { VerdictBadge } from "@/components/ui/VerdictBadge.jsx"
+import { useCanRenderWebgl } from "@/hooks/useCanRenderWebgl.js"
+import { useCountUp } from "@/hooks/useCountUp.js"
+import { useReducedMotion } from "@/hooks/useReducedMotion.js"
 import { useSvgId } from "@/hooks/useSvgId.js"
 import { categoryMeta } from "@/lib/categories.js"
 import { cx } from "@/lib/cx.js"
@@ -16,6 +19,7 @@ import { formatScorePoints, plural, pointsLabel, shortSha } from "@/lib/format.j
 import { verdictMeta } from "@/lib/verdict.js"
 import { CategoryGlyphPaths } from "./CategoryGlyph.jsx"
 import styles from "./PrismBeam.module.css"
+import { PrismSceneLayer } from "./PrismSceneLayer.jsx"
 
 export const BEAM_SIZES = {
   report: {
@@ -69,7 +73,7 @@ export function rayColor(category, score) {
   return `color-mix(in oklch, var(--spectrum-${category}) ${share}%, white)`
 }
 
-function prismGeometry(layout) {
+export function prismGeometry(layout) {
   const height = (Math.sqrt(3) / 2) * layout.side
   const apexY = layout.cy - (2 / 3) * height
   const baseY = layout.cy + height / 3
@@ -134,7 +138,7 @@ function rayLabel(ray, signalCounts) {
 function Prism({ geometry, ids, dim, outline }) {
   const points = `${geometry.apex.x},${geometry.apex.y} ${geometry.baseRight.x},${geometry.baseRight.y} ${geometry.baseLeft.x},${geometry.baseLeft.y}`
   return (
-    <g className={cx(styles.prism, dim && styles.dim)}>
+    <g className={cx(styles.prism, styles.visual, dim && styles.dim)}>
       <polygon points={points} fill={outline ? "var(--bg-void)" : `url(#${ids.glass})`} />
       <polygon
         points={points}
@@ -161,7 +165,7 @@ function Prism({ geometry, ids, dim, outline }) {
 function IncomingRay({ layout, geometry, ids, broken }) {
   const x2 = broken ? geometry.entry.x - layout.side * 0.28 : geometry.entry.x
   return (
-    <g className={styles.incoming}>
+    <g className={cx(styles.incoming, styles.visual)}>
       <line
         x1={layout.inX}
         y1={layout.cy}
@@ -186,7 +190,19 @@ function IncomingRay({ layout, geometry, ids, broken }) {
   )
 }
 
-function Ray({ ray, layout, ids, state, signalCounts, interactive, onEnter, onLeave, onSelect }) {
+function Ray({
+  ray,
+  index,
+  layout,
+  ids,
+  state,
+  signalCounts,
+  interactive,
+  pulseKey,
+  onEnter,
+  onLeave,
+  onSelect
+}) {
   const meta = categoryMeta(ray.category)
   const gradientId = `${ids.ray}-${ray.category}`
   const glyphSize = layout.font + 2
@@ -225,11 +241,13 @@ function Ray({ ray, layout, ids, state, signalCounts, interactive, onEnter, onLe
       className={cx(styles.ray, state && styles[state], interactive && styles.interactive)}
       data-category={ray.category}
       data-points={ray.points}
+      data-pulse={pulseKey ? (pulseKey % 2 ? "odd" : "even") : undefined}
+      style={{ "--ray-index": index }}
       {...handlers}
     >
       {ray.dashed ? (
         <line
-          className={styles.core}
+          className={cx(styles.core, styles.visual)}
           data-thickness="1"
           data-dashed="true"
           x1={ray.start.x}
@@ -245,7 +263,7 @@ function Ray({ ray, layout, ids, state, signalCounts, interactive, onEnter, onLe
       ) : (
         <>
           <line
-            className={styles.halo}
+            className={cx(styles.halo, styles.visual)}
             x1={ray.start.x}
             y1={ray.start.y}
             x2={ray.end.x}
@@ -256,7 +274,7 @@ function Ray({ ray, layout, ids, state, signalCounts, interactive, onEnter, onLe
             filter={`url(#${ids.glow})`}
           />
           <line
-            className={styles.core}
+            className={cx(styles.core, styles.visual)}
             data-thickness={ray.thickness}
             data-dashed="false"
             x1={ray.start.x}
@@ -360,6 +378,9 @@ export function PrismBeam({
   onCategoryHover,
   onCategoryClick,
   footer,
+  webgl = true,
+  playIntro = false,
+  pulse,
   className
 }) {
   const layout = BEAM_SIZES[size] ?? BEAM_SIZES.report
@@ -376,6 +397,12 @@ export function PrismBeam({
     desc: `${uid}-desc`
   }
   const [hovered, setHovered] = useState(null)
+  const [sceneStatus, setSceneStatus] = useState("idle")
+  const reducedMotion = useReducedMotion()
+  const canWebgl = useCanRenderWebgl({ minWidth: 480, allowReducedMotion: true })
+  const useScene = webgl && canWebgl && size !== "compact" && sceneStatus !== "failed"
+  const intro = playIntro && !reducedMotion && state === "done"
+  const shownScore = useCountUp(score, { enabled: intro, delay: 600, duration: 800 })
   const geometry = prismGeometry(layout)
   const done = state === "done"
   const rays = done ? computeRays(score, categoryPoints, layout) : []
@@ -415,8 +442,26 @@ export function PrismBeam({
     <figure
       className={cx(styles.root, styles[size], className)}
       data-state={state}
+      data-webgl={useScene ? sceneStatus : "off"}
+      data-intro={intro ? "true" : "false"}
       style={{ "--beam-ratio": `${layout.w} / ${layout.h}` }}
     >
+      {useScene ? (
+        <PrismSceneLayer
+          layout={layout}
+          geometry={geometry}
+          rays={rays}
+          state={state}
+          score={score}
+          activeCategory={focus}
+          selectedCategory={selectedCategory}
+          pulse={pulse}
+          playIntro={playIntro}
+          reducedMotion={reducedMotion}
+          onReady={() => setSceneStatus("ready")}
+          onFail={() => setSceneStatus("failed")}
+        />
+      ) : null}
       <svg
         className={styles.svg}
         viewBox={`0 0 ${layout.w} ${layout.h}`}
@@ -528,7 +573,7 @@ export function PrismBeam({
 
         {done ? (
           <circle
-            className={styles.coreGlow}
+            className={cx(styles.coreGlow, styles.visual)}
             cx={geometry.exit.x - layout.side * 0.06}
             cy={geometry.exit.y}
             r={layout.side * 0.26}
@@ -540,11 +585,27 @@ export function PrismBeam({
         <Prism geometry={geometry} ids={ids} dim={state === "failed"} outline={!done} />
 
         {done ? (
+          <line
+            className={cx(styles.inner, styles.visual)}
+            x1={geometry.entry.x}
+            y1={geometry.entry.y}
+            x2={geometry.exit.x}
+            y2={geometry.exit.y}
+            style={{ stroke: WHITE }}
+            strokeOpacity="0.45"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        ) : null}
+
+        {done ? (
           <g className={styles.rays}>
-            {rays.map((ray) => (
+            {rays.map((ray, index) => (
               <Ray
                 key={ray.category}
                 ray={ray}
+                index={index}
+                pulseKey={pulse?.category === ray.category ? pulse.key : undefined}
                 layout={layout}
                 ids={ids}
                 signalCounts={signalCounts}
@@ -576,7 +637,7 @@ export function PrismBeam({
             style={{ fontSize: layout.score }}
             aria-hidden="true"
           >
-            {formatScorePoints(score)}
+            {formatScorePoints(intro ? shownScore : score)}
           </text>
         ) : null}
 
@@ -619,7 +680,7 @@ export function PrismBeam({
           className={styles.tooltip}
           role="presentation"
           style={{
-            left: `${((layout.labelX - 6) / layout.w) * 100}%`,
+            right: 0,
             top: `${(tooltipRay.labelY / layout.h) * 100}%`
           }}
         >

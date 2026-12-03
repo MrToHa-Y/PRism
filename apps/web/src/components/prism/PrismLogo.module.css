@@ -7,8 +7,18 @@
 
 .wordmark {
   font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.pr {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ism {
+  font-weight: 300;
+  color: var(--text-secondary);
 }
 
 .sm .wordmark {

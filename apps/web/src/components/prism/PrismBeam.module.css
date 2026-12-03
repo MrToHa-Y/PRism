@@ -180,3 +180,100 @@
     opacity: 0;
   }
 }
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+.root[data-webgl="ready"] .canvas {
+  opacity: 1;
+}
+
+.svg {
+  position: relative;
+}
+
+.visual {
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+.root[data-webgl="ready"] .visual {
+  opacity: 0;
+}
+
+.root[data-webgl="ready"] .score {
+  font-weight: 300;
+  filter: drop-shadow(0 2px 12px rgb(4 4 6 / 0.85));
+}
+
+.root[data-intro="true"] .incoming {
+  animation: beam-in 250ms var(--ease-emphasized) backwards;
+}
+
+.root[data-intro="true"] .ray {
+  animation: ray-in 600ms var(--ease-emphasized) backwards;
+  animation-delay: calc(400ms + var(--ray-index, 0) * 60ms);
+}
+
+.root[data-intro="true"] .label {
+  animation: label-in 500ms var(--ease-standard) backwards;
+  animation-delay: calc(600ms + var(--ray-index, 0) * 40ms);
+}
+
+.root[data-intro="true"] .score,
+.root[data-intro="true"] .under {
+  animation: label-in 400ms var(--ease-standard) backwards;
+  animation-delay: 500ms;
+}
+
+@keyframes beam-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes ray-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes label-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.ray[data-pulse="odd"] .core,
+.ray[data-pulse="odd"] .halo {
+  animation: ray-pulse-odd 600ms var(--ease-standard) 1;
+}
+
+.ray[data-pulse="even"] .core,
+.ray[data-pulse="even"] .halo {
+  animation: ray-pulse-even 600ms var(--ease-standard) 1;
+}
+
+@keyframes ray-pulse-odd {
+  50% {
+    opacity: 1;
+    filter: brightness(1.8);
+  }
+}
+
+@keyframes ray-pulse-even {
+  50% {
+    opacity: 1;
+    filter: brightness(1.8);
+  }
+}

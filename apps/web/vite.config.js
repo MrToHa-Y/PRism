@@ -62,6 +62,9 @@ export default defineConfig({
       }
     }
   },
+  optimizeDeps: {
+    include: ["recharts", "three"]
+  },
   build: {
     rollupOptions: {
       output: {
