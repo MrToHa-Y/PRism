@@ -5,7 +5,9 @@ import { BlockedPrism, StatusScreen } from "./StatusScreen.jsx"
 
 const TEXT = {
   role: "Этот раздел доступен только администратору. Роль admin выдаёт администратор PRism.",
-  analysis: "У вас нет доступа к этому анализу. Его видит только владелец и администратор."
+  analysis: "У вас нет доступа к этому анализу. Его видит только владелец и администратор.",
+  repository:
+    "У вас нет доступа к этому репозиторию. Его настройки видит только владелец и администратор."
 }
 
 export default function ForbiddenPage({ reason = "analysis", fullScreen = false }) {

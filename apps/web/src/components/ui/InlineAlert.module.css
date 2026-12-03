@@ -2,6 +2,7 @@
   --edge: var(--text-secondary);
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
@@ -41,7 +42,7 @@
 }
 
 .body {
-  flex: 1;
+  flex: 1 1 200px;
   min-width: 0;
   font-size: 14px;
   line-height: 20px;
@@ -77,4 +78,11 @@
 .action {
   flex: none;
   align-self: center;
+}
+
+@media (max-width: 639px) {
+  .action {
+    flex-basis: 100%;
+    padding-left: calc(18px + var(--space-3));
+  }
 }

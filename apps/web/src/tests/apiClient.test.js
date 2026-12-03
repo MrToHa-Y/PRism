@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest"
-import { ApiError, apiFetch, getAccessToken, onAuthFailure, setAccessToken } from "@/api/client.js"
+import {
+  ApiError,
+  apiFetch,
+  getAccessToken,
+  onAuthFailure,
+  refreshSession,
+  setAccessToken
+} from "@/api/client.js"
 
 function json(status, body, headers = {}) {
   return new Response(JSON.stringify(body), {
@@ -107,6 +114,29 @@ describe("apiFetch", () => {
       ([, init]) => init.headers.Authorization === "Bearer new"
     )
     expect(retried).toHaveLength(3)
+  })
+
+  it("retries refresh once when another tab rotated the cookie a moment ago", async () => {
+    setAccessToken(null)
+    let refreshCalls = 0
+    mockFetch(async () => {
+      refreshCalls += 1
+      return refreshCalls === 1 ? json(401, { error: { code: "TOKEN_INVALID" } }) : session("tab2")
+    })
+
+    const result = await refreshSession()
+
+    expect(refreshCalls).toBe(2)
+    expect(result.accessToken).toBe("tab2")
+    expect(getAccessToken()).toBe("tab2")
+  })
+
+  it("does not retry refresh after TOKEN_REUSE", async () => {
+    setAccessToken(null)
+    const fetchMock = mockFetch(async () => json(401, { error: { code: "TOKEN_REUSE" } }))
+
+    expect(await refreshSession()).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it("calls onAuthFailure when refresh fails", async () => {

@@ -9,7 +9,14 @@ import { VerdictBadge } from "@/components/ui/VerdictBadge.jsx"
 import { formatDate, formatNumber, formatRelative, plural } from "@/lib/format.js"
 import styles from "./Report.module.css"
 
-export function ReportHeader({ analysis, onRerun, rerunning, onCopyLink, onDelete }) {
+export function ReportHeader({
+  analysis,
+  onRerun,
+  rerunning,
+  onCopyLink,
+  onDelete,
+  readOnly = false
+}) {
   const files = analysis.changedFiles ?? analysis.metrics?.filesChanged
   const done = analysis.status === "DONE"
   return (
@@ -66,48 +73,50 @@ export function ReportHeader({ analysis, onRerun, rerunning, onCopyLink, onDelet
             ) : null}
           </ul>
         </div>
-        <div className={styles.headerActions}>
-          <Button
-            variant="ghost"
-            size="sm"
-            iconLeft={<RotateCw size={14} strokeWidth={1.75} />}
-            onClick={onRerun}
-            loading={rerunning}
-            disabled={!done && analysis.status !== "FAILED"}
-          >
-            Перезапустить
-          </Button>
-          <IconButton
-            label="Скопировать ссылку"
-            icon={<Link2 size={16} strokeWidth={1.5} />}
-            onClick={onCopyLink}
-          />
-          <Popover
-            label="Действия с анализом"
-            trigger={
-              <IconButton
-                label="Ещё"
-                tooltip={false}
-                icon={<MoreHorizontal size={16} strokeWidth={1.5} />}
-              />
-            }
-          >
-            {({ close }) => (
-              <div role="menu">
-                <MenuItem
-                  danger
-                  icon={<Trash2 size={14} strokeWidth={1.75} />}
-                  onClick={() => {
-                    close()
-                    onDelete()
-                  }}
-                >
-                  Удалить анализ
-                </MenuItem>
-              </div>
-            )}
-          </Popover>
-        </div>
+        {readOnly ? null : (
+          <div className={styles.headerActions}>
+            <Button
+              variant="ghost"
+              size="sm"
+              iconLeft={<RotateCw size={14} strokeWidth={1.75} />}
+              onClick={onRerun}
+              loading={rerunning}
+              disabled={!done && analysis.status !== "FAILED"}
+            >
+              Перезапустить
+            </Button>
+            <IconButton
+              label="Скопировать ссылку"
+              icon={<Link2 size={16} strokeWidth={1.5} />}
+              onClick={onCopyLink}
+            />
+            <Popover
+              label="Действия с анализом"
+              trigger={
+                <IconButton
+                  label="Ещё"
+                  tooltip={false}
+                  icon={<MoreHorizontal size={16} strokeWidth={1.5} />}
+                />
+              }
+            >
+              {({ close }) => (
+                <div role="menu">
+                  <MenuItem
+                    danger
+                    icon={<Trash2 size={14} strokeWidth={1.75} />}
+                    onClick={() => {
+                      close()
+                      onDelete()
+                    }}
+                  >
+                    Удалить анализ
+                  </MenuItem>
+                </div>
+              )}
+            </Popover>
+          </div>
+        )}
       </div>
       {done ? (
         <SpectrumBar

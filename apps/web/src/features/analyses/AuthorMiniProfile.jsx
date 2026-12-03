@@ -7,29 +7,14 @@ import { Avatar } from "@/components/ui/Avatar.jsx"
 import { TrustBadge } from "@/components/ui/Badge.jsx"
 import { GlassCard } from "@/components/ui/GlassCard.jsx"
 import { Skeleton } from "@/components/ui/Skeleton.jsx"
-import { formatNumber, formatScorePoints, plural } from "@/lib/format.js"
+import { ageLabel, formatNumber, formatScorePoints } from "@/lib/format.js"
 import styles from "./Report.module.css"
 
-function ageLabel(days) {
-  if (!Number.isFinite(days)) {
-    return "возраст неизвестен"
-  }
-  if (days < 60) {
-    return `аккаунту ${days} ${plural(days, "день", "дня", "дней")}`
-  }
-  const months = Math.round(days / 30)
-  if (months < 24) {
-    return `аккаунту ${months} ${plural(months, "месяц", "месяца", "месяцев")}`
-  }
-  const years = Math.round(days / 365)
-  return `аккаунту ${years} ${plural(years, "год", "года", "лет")}`
-}
-
-export function AuthorMiniProfile({ login, avatarUrl }) {
+export function AuthorMiniProfile({ login, avatarUrl, readOnly = false }) {
   const query = useQuery({
     queryKey: qk.contributors.detail(login),
     queryFn: ({ signal }) => getContributor(login, { signal }),
-    enabled: Boolean(login),
+    enabled: Boolean(login) && !readOnly,
     staleTime: 60_000
   })
   const data = query.data
@@ -66,13 +51,17 @@ export function AuthorMiniProfile({ login, avatarUrl }) {
             </dd>
           </div>
         </dl>
+      ) : readOnly ? (
+        <p className={styles.muted}>История автора и доверие видны после входа</p>
       ) : query.isPending ? (
         <Skeleton height={48} />
       ) : null}
-      <Link to={`/app/contributors/${encodeURIComponent(login)}`} className={styles.moreLink}>
-        Все PR автора
-        <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
-      </Link>
+      {readOnly ? null : (
+        <Link to={`/app/contributors/${encodeURIComponent(login)}`} className={styles.moreLink}>
+          Все PR автора
+          <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
+        </Link>
+      )}
     </GlassCard>
   )
 }

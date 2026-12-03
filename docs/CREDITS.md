@@ -7,8 +7,8 @@
 | Что | Источник | Лицензия | Где в проекте | Изменения |
 | --- | --- | --- | --- | --- |
 | ittybitty: runtime, layers, container, pointer, texture | https://ittybitty.dev | MIT | `apps/web/src/vendor/ittybitty/` | Без изменений, заголовок с лицензией в каждом файле сохранён. Контрольные суммы — в README папки |
-| ittybitty: Spectrum | https://ittybitty.dev/shaders/spectrum | MIT | `vendor/ittybitty/spectrum.js` → фон входа и регистрации | Без изменений. Параметры пресета заданы снаружи, в `ShaderCanvas.jsx` |
-| ittybitty: Fluted Glass | https://ittybitty.dev/shaders/fluted-glass | MIT | `vendor/ittybitty/fluted-glass.js` → фон входа и регистрации | Без изменений |
+| ittybitty: Spectrum | https://ittybitty.dev/shaders/spectrum | MIT | `vendor/ittybitty/spectrum.js` → фон входа и регистрации, фон финального призыва лендинга (пресет `cta`) | Без изменений. Параметры пресетов заданы снаружи, в `ShaderCanvas.jsx` |
+| ittybitty: Fluted Glass | https://ittybitty.dev/shaders/fluted-glass | MIT | `vendor/ittybitty/fluted-glass.js` → фон входа и регистрации, фон финального призыва лендинга | Без изменений |
 
 Лицензия MIT разрешает использовать, копировать, изменять и распространять код при сохранении уведомления об авторстве и лицензии. Уведомление сохранено в заголовке каждого файла (`https://ittybitty.dev (MIT)`).
 
@@ -27,7 +27,7 @@
 | Библиотека | Пакет | Лицензия | Где |
 | --- | --- | --- | --- |
 | three.js | `three` | MIT | Стеклянная призма отчёта (`components/prism/PrismScene.js`). Грузится отдельным чанком только на странице отчёта и только при WebGL2 и ширине от 480 px |
-| Recharts | `recharts` | MIT | Графики дашборда: тренд вердиктов и донат решений (`components/charts`). Чанк грузится после первой отрисовки дашборда |
+| Recharts | `recharts` | MIT | Графики: тренд вердиктов и донат решений на дашборде, точечный график скоров на страницах репозитория и автора (`components/charts`). Чанки грузятся после первой отрисовки страницы |
 
 Шейдеры лучей и вспышек призмы (`components/prism/sceneShaders.js`), процедурное окружение для отражений, спарклайн и полосы топа сигналов написаны для проекта.
 

@@ -141,3 +141,18 @@ export function pointsLabel(points, separator = "\u00a0") {
   const word = Number.isInteger(rounded) ? plural(rounded, "балл", "балла", "баллов") : "балла"
   return `${formatScorePoints(rounded)}${separator}${word}`
 }
+
+export function ageLabel(days) {
+  if (!Number.isFinite(days)) {
+    return "возраст неизвестен"
+  }
+  if (days < 60) {
+    return `аккаунту ${days} ${plural(days, "день", "дня", "дней")}`
+  }
+  const months = Math.round(days / 30)
+  if (months < 24) {
+    return `аккаунту ${months} ${plural(months, "месяц", "месяца", "месяцев")}`
+  }
+  const years = Math.round(days / 365)
+  return `аккаунту ${years} ${plural(years, "год", "года", "лет")}`
+}

@@ -5,6 +5,7 @@ import { GuestRoute } from "./auth/GuestRoute.jsx"
 import { ProtectedRoute } from "./auth/ProtectedRoute.jsx"
 import { RoleRoute } from "./auth/RoleRoute.jsx"
 import { AppShell } from "./components/layout/AppShell.jsx"
+import { AnalysisCrumb, RepositoryCrumb } from "./components/layout/EntityCrumb.jsx"
 import { RouteErrorElement } from "./components/layout/ErrorBoundary.jsx"
 import { PublicLayout } from "./components/layout/PublicLayout.jsx"
 
@@ -72,7 +73,7 @@ export const routes = [
                       {
                         path: ":id",
                         element: <AnalysisReportPage />,
-                        handle: { crumb: (match) => `Анализ #${match.params.id}` }
+                        handle: { crumb: (match) => <AnalysisCrumb id={match.params.id} /> }
                       }
                     ]
                   },
@@ -84,7 +85,7 @@ export const routes = [
                       {
                         path: ":id",
                         element: <RepositoryPage />,
-                        handle: { crumb: (match) => `Репозиторий #${match.params.id}` }
+                        handle: { crumb: (match) => <RepositoryCrumb id={match.params.id} /> }
                       }
                     ]
                   },

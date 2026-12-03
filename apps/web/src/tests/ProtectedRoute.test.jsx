@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { useLocation } from "react-router"
 import { describe, expect, it } from "vitest"
 import { GuestRoute } from "@/auth/GuestRoute.jsx"
@@ -32,6 +33,19 @@ describe("ProtectedRoute", () => {
     renderWithProviders(routes, { initialEntries: ["/app/analyses?verdict=SLOP"] })
     expect(await screen.findByTestId("login")).toHaveTextContent(
       `/login?next=${encodeURIComponent("/app/analyses?verdict=SLOP")}`
+    )
+  })
+
+  it("shows the session expired dialog and returns to the same page after login", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(routes, {
+      initialEntries: ["/app/analyses"],
+      auth: makeAuth({ status: "guest", user: null, expired: true })
+    })
+    expect(await screen.findByRole("dialog", { name: "Сессия истекла" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Войти" }))
+    expect(await screen.findByTestId("login")).toHaveTextContent(
+      `/login?next=${encodeURIComponent("/app/analyses")}`
     )
   })
 

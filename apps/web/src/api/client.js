@@ -118,12 +118,25 @@ function toApiError(response, body) {
   })
 }
 
+export const REFRESH_RACE_DELAY_MS = 300
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function requestRefresh() {
+  const response = await send("/auth/refresh", { method: "POST", auth: false })
+  const body = await readBody(response)
+  return { response, body }
+}
+
 export function refreshSession() {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
-        const response = await send("/auth/refresh", { method: "POST", auth: false })
-        const body = await readBody(response)
+        let { response, body } = await requestRefresh()
+        if (response.status === 401 && body?.error?.code === "TOKEN_INVALID") {
+          await wait(REFRESH_RACE_DELAY_MS)
+          ;({ response, body } = await requestRefresh())
+        }
         if (!response.ok || !body?.accessToken) {
           accessToken = null
           return null

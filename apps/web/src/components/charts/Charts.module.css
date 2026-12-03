@@ -233,3 +233,17 @@
     animation: none;
   }
 }
+
+.scatterKey {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.scatterTitle {
+  max-width: 240px;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 18px;
+}

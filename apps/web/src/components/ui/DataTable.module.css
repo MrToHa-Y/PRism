@@ -4,7 +4,8 @@
   overflow-x: auto;
 }
 
-.compact {
+.compact,
+:global([data-density="compact"]) .wrap {
   --row-height: 44px;
 }
 

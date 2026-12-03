@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Copy } from "lucide-react"
+import { Copy, Lock } from "lucide-react"
 import { useState } from "react"
 import { getComment } from "@/api/analyses.js"
 import { qk } from "@/api/queryKeys.js"
@@ -18,13 +18,14 @@ const TONES = [
   { value: "short", label: "Коротко" }
 ]
 
-export function CommentGenerator({ analysisId }) {
+export function CommentGenerator({ analysisId, readOnly = false }) {
   const [tone, setTone] = useState("neutral")
   const toast = useToast()
   const query = useQuery({
     queryKey: qk.analyses.comment(analysisId, tone),
     queryFn: ({ signal }) => getComment(analysisId, tone, { signal }),
-    staleTime: 5 * 60_000
+    staleTime: 5 * 60_000,
+    enabled: !readOnly
   })
 
   const copy = async () => {
@@ -45,7 +46,7 @@ export function CommentGenerator({ analysisId }) {
           size="sm"
           iconLeft={<Copy size={14} strokeWidth={1.75} />}
           onClick={copy}
-          disabled={!query.data}
+          disabled={readOnly || !query.data}
         >
           Скопировать
         </Button>
@@ -53,7 +54,17 @@ export function CommentGenerator({ analysisId }) {
     >
       <div className={styles.commentBody}>
         <Tabs label="Тон комментария" value={tone} onChange={setTone} items={TONES} />
-        {query.error ? (
+        {readOnly ? (
+          <div className={styles.locked}>
+            <div className={styles.lockedLines} aria-hidden="true">
+              <SkeletonText lines={4} />
+            </div>
+            <p className={styles.lockedNote}>
+              <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
+              Черновик комментария доступен после входа
+            </p>
+          </div>
+        ) : query.error ? (
           <ErrorState error={query.error} onRetry={() => query.refetch()} compact />
         ) : query.data ? (
           <pre className={styles.markdown} aria-label="Текст комментария">

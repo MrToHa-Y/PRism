@@ -1,32 +1,47 @@
-import { Suspense } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { Link, NavLink, Outlet } from "react-router"
 import { PrismLogo } from "@/components/prism/PrismLogo.jsx"
 import { Button } from "@/components/ui/Button.jsx"
 import { useAuth } from "@/hooks/useAuth.js"
+import { useDemoLink } from "@/hooks/useDemoLink.js"
 import { cx } from "@/lib/cx.js"
 import styles from "./PublicLayout.module.css"
 import { ErrorBoundary } from "./ErrorBoundary.jsx"
 import { PageLoader } from "./PageLoader.jsx"
 
-const LINKS = [
-  { to: "/#how", label: "Как работает" },
-  { to: "/rules", label: "Правила" },
-  { to: "/demo/5", label: "Демо-отчёт" }
-]
+function useScrolled(threshold = 8) {
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > threshold)
+    update()
+    window.addEventListener("scroll", update, { passive: true })
+    return () => window.removeEventListener("scroll", update)
+  }, [threshold])
+  return scrolled
+}
 
 export function PublicHeader() {
   const { status } = useAuth()
   const authed = status === "authenticated"
+  const demoLink = useDemoLink()
+  const scrolled = useScrolled()
+  const links = [
+    { to: "/rules", label: "Правила" },
+    { to: demoLink, label: "Демо", match: "/demo" }
+  ]
   return (
-    <header className={styles.header}>
+    <header className={cx(styles.header, scrolled && styles.scrolled)}>
       <div className={styles.headerInner}>
         <Link to="/" className={styles.logo} aria-label="PRism — на главную">
           <PrismLogo />
         </Link>
         <nav className={styles.nav} aria-label="Разделы">
-          {LINKS.map((link) => (
+          <Link to="/#how" className={styles.link}>
+            Как работает
+          </Link>
+          {links.map((link) => (
             <NavLink
-              key={link.to}
+              key={link.label}
               to={link.to}
               className={({ isActive }) => cx(styles.link, isActive && styles.active)}
             >
@@ -45,7 +60,7 @@ export function PublicHeader() {
                 Войти
               </Button>
               <Button size="sm" to="/register">
-                Регистрация
+                Начать
               </Button>
             </>
           )}

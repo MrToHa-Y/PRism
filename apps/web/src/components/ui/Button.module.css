@@ -25,8 +25,17 @@
   transform: scale(0.98);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
   opacity: 0.4;
+}
+
+.button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.button[aria-disabled="true"]:active {
+  transform: none;
 }
 
 .loading:disabled {
@@ -41,6 +50,7 @@
 
 .icon {
   display: inline-flex;
+  flex: none;
   margin-inline: -1px;
 }
 

@@ -4,6 +4,7 @@ import { Link } from "react-router"
 import { Button } from "@/components/ui/Button.jsx"
 import { GlassCard } from "@/components/ui/GlassCard.jsx"
 import { Textarea } from "@/components/ui/Textarea.jsx"
+import { Tooltip } from "@/components/ui/Tooltip.jsx"
 import { cx } from "@/lib/cx.js"
 import { formatRelative } from "@/lib/format.js"
 import { decisionMeta } from "@/lib/verdict.js"
@@ -24,7 +25,15 @@ const OPTIONS = [
   }
 ]
 
-export function DecisionPanel({ analysis, onDecide, pending = false, isAdmin = false }) {
+export const LOCKED_HINT = "Доступно после входа"
+
+export function DecisionPanel({
+  analysis,
+  onDecide,
+  pending = false,
+  isAdmin = false,
+  readOnly = false
+}) {
   const [notes, setNotes] = useState(analysis.notes ?? "")
   const decided = analysis.decision && analysis.decision !== "PENDING"
   const ready = analysis.status === "DONE"
@@ -37,7 +46,7 @@ export function DecisionPanel({ analysis, onDecide, pending = false, isAdmin = f
       <div className={styles.decisionOptions} role="group" aria-label="Решение по PR">
         {OPTIONS.map((option) => {
           const selected = analysis.decision === option.value
-          return (
+          const button = (
             <button
               key={option.value}
               type="button"
@@ -48,8 +57,9 @@ export function DecisionPanel({ analysis, onDecide, pending = false, isAdmin = f
                 selected && styles.decisionSelected
               )}
               aria-pressed={selected}
-              disabled={!ready || pending}
-              onClick={() => decide(option.value)}
+              aria-disabled={readOnly || undefined}
+              disabled={!readOnly && (!ready || pending)}
+              onClick={readOnly ? undefined : () => decide(option.value)}
             >
               <span className={styles.decisionIcon}>
                 {selected ? <Check size={18} strokeWidth={1.75} aria-hidden="true" /> : option.icon}
@@ -60,6 +70,13 @@ export function DecisionPanel({ analysis, onDecide, pending = false, isAdmin = f
               </span>
             </button>
           )
+          return readOnly ? (
+            <Tooltip key={option.value} content={LOCKED_HINT}>
+              {button}
+            </Tooltip>
+          ) : (
+            button
+          )
         })}
       </div>
       <Textarea
@@ -69,7 +86,7 @@ export function DecisionPanel({ analysis, onDecide, pending = false, isAdmin = f
         maxLength={2000}
         minRows={2}
         maxRows={6}
-        disabled={!ready}
+        disabled={!ready || readOnly}
         onChange={(event) => setNotes(event.target.value)}
       />
       {decided && notesChanged ? (
@@ -80,7 +97,12 @@ export function DecisionPanel({ analysis, onDecide, pending = false, isAdmin = f
       {!ready ? (
         <p className={styles.muted}>Решение можно принять, когда анализ завершится.</p>
       ) : null}
-      {decided ? (
+      {readOnly ? (
+        <p className={styles.muted}>
+          Решение принимает мейнтейнер после входа. В демо-режиме данные не меняются.
+        </p>
+      ) : null}
+      {decided && !readOnly ? (
         <p className={styles.decisionDone} role="status">
           <span>
             {decisionMeta(analysis.decision).label}

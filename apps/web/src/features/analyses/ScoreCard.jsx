@@ -6,7 +6,7 @@ import { VerdictBadge } from "@/components/ui/VerdictBadge.jsx"
 import { verdictMeta } from "@/lib/verdict.js"
 import styles from "./Report.module.css"
 
-export function ScoreCard({ score, verdict, repository }) {
+export function ScoreCard({ score, verdict, repository, readOnly = false }) {
   const thresholds = {
     reviewThreshold: repository?.reviewThreshold ?? DEFAULT_THRESHOLDS.reviewThreshold,
     slopThreshold: repository?.slopThreshold ?? DEFAULT_THRESHOLDS.slopThreshold
@@ -19,7 +19,7 @@ export function ScoreCard({ score, verdict, repository }) {
       <p className={styles.thresholds}>
         Пороги репозитория: REVIEW от {thresholds.reviewThreshold}, SLOP от{" "}
         {thresholds.slopThreshold}
-        {repository?.id ? (
+        {repository?.id && !readOnly ? (
           <>
             {" · "}
             <Link to={`/app/repositories/${repository.id}`} className={styles.inlineLink}>

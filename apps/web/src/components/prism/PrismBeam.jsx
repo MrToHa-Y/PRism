@@ -48,6 +48,19 @@ export const BEAM_SIZES = {
     score: 56,
     inX: 32
   },
+  hero: {
+    w: 1200,
+    h: 760,
+    cx: 880,
+    cy: 560,
+    side: 280,
+    rayEnd: 1080,
+    labelX: 1096,
+    gap: 24,
+    font: 13,
+    score: 52,
+    inX: 0
+  },
   compact: {
     w: 560,
     h: 200,
@@ -651,7 +664,9 @@ export function PrismBeam({
             {done && verdictInfo ? (
               <VerdictBadge
                 verdict={verdict}
-                size={size === "landing" ? "lg" : size === "compact" ? "sm" : "md"}
+                size={
+                  size === "landing" || size === "hero" ? "lg" : size === "compact" ? "sm" : "md"
+                }
               />
             ) : null}
             {done && footer ? <div className={styles.footer}>{footer}</div> : null}
