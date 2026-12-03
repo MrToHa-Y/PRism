@@ -22,7 +22,7 @@ import { useCountUp } from "@/hooks/useCountUp.js"
 import { useReducedMotion } from "@/hooks/useReducedMotion.js"
 import { useUrlFilters } from "@/hooks/useUrlFilters.js"
 import { formatNumber, formatPercent, plural } from "@/lib/format.js"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./DashboardPage.module.css"
 
 const PERIODS = [

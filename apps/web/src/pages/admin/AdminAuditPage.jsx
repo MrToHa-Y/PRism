@@ -27,7 +27,7 @@ import { cx } from "@/lib/cx.js"
 import { messageFor } from "@/lib/errors.js"
 import { formatNumber } from "@/lib/format.js"
 import page from "../AppPage.module.css"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./Admin.module.css"
 
 const PAGE_SIZE = 50

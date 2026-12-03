@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/Skeleton.jsx"
 import { cx } from "@/lib/cx.js"
 import { formatNumber, formatRelative } from "@/lib/format.js"
 import page from "../AppPage.module.css"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./Admin.module.css"
 
 export const FLAG_TEXT = {

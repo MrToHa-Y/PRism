@@ -1,5 +1,3 @@
-import { SPECTRUM_ORDER } from "../constants/categories.js"
-
 const RAY_COUNT = 7
 
 function clampScore(score) {
@@ -27,25 +25,6 @@ export function rayThickness(points) {
 export function whiteness(score) {
   const value = clampScore(score)
   return value < 30 ? 1 - value / 30 : 0
-}
-
-export function buildRays(score, categoryPoints = {}, origin = { x: 0, y: 0 }, length = 1) {
-  return rayAngles(score).map((angle, index) => {
-    const category = SPECTRUM_ORDER[index]
-    const points = categoryPoints[category] ?? 0
-    const radians = (angle * Math.PI) / 180
-    return {
-      category,
-      points,
-      angle,
-      thickness: rayThickness(points),
-      dashed: points <= 0,
-      end: {
-        x: origin.x + length * Math.cos(radians),
-        y: origin.y + length * Math.sin(radians)
-      }
-    }
-  })
 }
 
 export function layoutLabels(rays, minGap = 20) {

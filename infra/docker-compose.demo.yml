@@ -23,7 +23,7 @@ x-api-env: &api-env
   CHECK_RUNS: "false"
   METRICS_ENABLED: "true"
   DEMO_MODE: "true"
-  SEED_DEMO_HISTORY: "true"
+  SEED_DEMO_HISTORY: ${PRISM_DEMO_HISTORY:-false}
   WORKER_CONCURRENCY: "2"
   LOG_LEVEL: info
 

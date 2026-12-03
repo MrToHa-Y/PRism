@@ -26,7 +26,7 @@ import { messageFor } from "@/lib/errors.js"
 import { formatDuration } from "@/lib/format.js"
 import ForbiddenPage from "../ForbiddenPage.jsx"
 import NotFoundPage from "../NotFoundPage.jsx"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import { countSignals } from "../public/DemoReportPage.jsx"
 import styles from "./AnalysisReportPage.module.css"
 

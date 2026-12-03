@@ -56,6 +56,25 @@ describe("демо-отчёты", () => {
     const plain = await createAnalysis(user, await createRepository(user))
     await api().get(`/api/demo/analyses/${plain.id}`).expect(404)
   })
+
+  it("эталоны видны только публично: кабинет, дашборд и репозитории начинаются с нуля", async () => {
+    const maintainer = await createUser({ email: "maintainer@prism.local" })
+    await seedReferenceAnalyses(prisma, { maintainer })
+    const admin = await createAdmin()
+    for (const user of [maintainer, admin]) {
+      const { accessToken } = await loginAs(app, user)
+      const auth = authHeader(accessToken)
+      const list = await api().get("/api/analyses").set(auth).expect(200)
+      expect(list.body.meta.total).toBe(0)
+      const overview = await api().get("/api/stats/overview?days=30").set(auth).expect(200)
+      expect(overview.body.total).toBe(0)
+      const repositories = await api().get("/api/repositories").set(auth).expect(200)
+      expect(repositories.body.data).toEqual([])
+    }
+    const precision = await computePrecision()
+    expect(precision.every((rule) => rule.n === 0)).toBe(true)
+    await api().get("/api/demo/analyses").expect(200)
+  })
 })
 
 describe("эталоны и рабочие анализы", () => {

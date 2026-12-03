@@ -20,7 +20,7 @@ import { useAnalysisStream } from "@/hooks/useAnalysisStream.js"
 import { useConfig } from "@/hooks/useConfig.js"
 import { useReducedMotion } from "@/hooks/useReducedMotion.js"
 import { messageFor, retryAfterSeconds } from "@/lib/errors.js"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./NewAnalysisPage.module.css"
 
 const RECENT = { trigger: "MANUAL", limit: 5, sort: "createdAt", order: "desc" }

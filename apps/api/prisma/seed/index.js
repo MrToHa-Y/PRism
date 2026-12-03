@@ -11,18 +11,18 @@ import { seedUsers } from "./users.js"
 async function main() {
   const users = await seedUsers(prisma)
   const rules = await seedRules(prisma)
-  const repositories = await seedRepositories(prisma, users)
   const reference = await seedReferenceAnalyses(prisma, users)
   for (const item of reference) {
     console.log(`Эталон ${item.key}: ${item.score} ${item.verdict}`)
   }
   if (env.SEED_DEMO_HISTORY) {
+    await seedRepositories(prisma, users)
     const history = await seedDemoHistory(prisma, { users })
     console.log(
       `Демо-история: ${history.created} анализов за 60 дней (заменено ${history.replaced})`
     )
   } else {
-    console.log("Демо-история пропущена: SEED_DEMO_HISTORY=false")
+    console.log("Демо-история не создавалась: SEED_DEMO_HISTORY=false, кабинет начинается с нуля")
   }
   const [userCount, ruleCount, repositoryCount] = await Promise.all([
     prisma.user.count(),
@@ -30,7 +30,7 @@ async function main() {
     prisma.repository.count()
   ])
   console.log(
-    `Сид готов: пользователей ${userCount}, правил ${ruleCount}, репозиториев ${repositoryCount} (обработано ${Object.keys(users).length} / ${rules.length} / ${repositories.length})`
+    `Сид готов: пользователей ${userCount}, правил ${ruleCount}, репозиториев ${repositoryCount} (обработано ${Object.keys(users).length} / ${rules.length})`
   )
 }
 

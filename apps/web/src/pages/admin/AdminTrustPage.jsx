@@ -19,7 +19,7 @@ import { TrustModal } from "@/features/trust/TrustModal.jsx"
 import { messageFor } from "@/lib/errors.js"
 import { formatDate } from "@/lib/format.js"
 import page from "../AppPage.module.css"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./Admin.module.css"
 
 const TABS = [

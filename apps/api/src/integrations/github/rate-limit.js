@@ -1,6 +1,3 @@
-const DEFAULT_DELAY_MS = 60 * 1000
-const MIN_DELAY_MS = 1000
-
 const snapshot = { core: null, search: null }
 
 function header(headers, name) {
@@ -43,12 +40,4 @@ export function getRateLimitSnapshot() {
 export function resetRateLimitSnapshot() {
   snapshot.core = null
   snapshot.search = null
-}
-
-export function delayUntilReset(error, now = Date.now()) {
-  const resetAt = error?.details?.resetAt
-  if (!resetAt) {
-    return DEFAULT_DELAY_MS
-  }
-  return Math.max(MIN_DELAY_MS, new Date(resetAt).getTime() - now)
 }

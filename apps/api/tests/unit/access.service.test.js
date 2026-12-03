@@ -31,8 +31,9 @@ describe("access.service: чистые проверки", () => {
   })
 
   it("области видимости для списков", () => {
-    expect(analysisScopeWhere(admin)).toEqual({})
+    expect(analysisScopeWhere(admin)).toEqual({ isReference: false })
     expect(analysisScopeWhere(owner)).toEqual({
+      isReference: false,
       OR: [{ createdById: 2 }, { repository: { addedById: 2 } }]
     })
     expect(repositoryScopeWhere(admin)).toEqual({})

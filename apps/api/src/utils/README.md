@@ -2,14 +2,14 @@
 
 Функции без состояния, которые нужны в нескольких сервисах. Ни одна из них не обращается к базе.
 
-| Файл            | Функции                                                                                                                        | Где используется                               |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
-| `HttpError.js`  | `HttpError`, фабрики `badRequest`, `unauthorized`, `forbidden`, `notFound`, `conflict`, `tooMany`, `badGateway`, `unavailable` | Сервисы и middleware бросают ошибки с кодом    |
-| `publicUser.js` | `publicUserSelect`, `toPublicUser(user)`                                                                                       | Любая выдача пользователя наружу               |
-| `crypto.js`     | `randomToken`, `sha256`, `hmacSha256`, `safeEqual`                                                                             | Refresh-токены, подписи вебхуков, state GitHub |
-| `pagination.js` | `toSkipTake`, `buildMeta`                                                                                                      | Все списки с пагинацией                        |
-| `cookies.js`    | `setRefreshCookie`, `clearRefreshCookie`, `REFRESH_COOKIE`                                                                     | Вход, refresh, выход                           |
-| `time.js`       | `daysBetween`, `startOfDayUtc`, `addDays`, `parseDuration`                                                                     | Правила, статистика, сроки токенов             |
+| Файл            | Функции                                                                                                                        | Где используется                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| `HttpError.js`  | `HttpError`, фабрики `badRequest`, `unauthorized`, `forbidden`, `notFound`, `conflict`, `tooMany`, `badGateway`, `unavailable` | Сервисы и middleware бросают ошибки с кодом |
+| `publicUser.js` | `publicUserSelect`                                                                                                             | Любая выдача пользователя наружу            |
+| `crypto.js`     | `randomToken`, `sha256`                                                                                                        | Refresh-токены и одноразовые билеты         |
+| `pagination.js` | `toSkipTake`, `buildMeta`                                                                                                      | Все списки с пагинацией                     |
+| `cookies.js`    | `setRefreshCookie`, `clearRefreshCookie`, `REFRESH_COOKIE`                                                                     | Вход, refresh, выход                        |
+| `time.js`       | `daysBetween`, `startOfDayUtc`, `addDays`, `parseDuration`                                                                     | Правила, статистика, сроки токенов          |
 
 ## HttpError.js
 
@@ -25,17 +25,14 @@ throw forbidden()
 
 ## publicUser.js
 
-`passwordHash` не должен попасть ни в один ответ. Поэтому выдача пользователя всегда идёт через одно из двух:
+`passwordHash` не должен попасть ни в один ответ. Поэтому выдача пользователя всегда идёт через `publicUserSelect`:
 
 - `publicUserSelect` (id, email, name, role, githubLogin, lastLoginAt, createdAt) — для `select` в Prisma: база даже не возвращает хеш, в том числе во вложенных объектах (`createdBy: { select: publicUserSelect }`);
-- `toPublicUser(user)` — когда объект уже загружен целиком: копирует только безопасные поля.
 
 ## crypto.js
 
 - `randomToken(32)` — 32 случайных байта в base64url (43 символа), подходит для URL и cookie.
 - `sha256(value)` — хеш в hex. Refresh-токены хранятся в базе только как хеш: утечка базы не даёт рабочих токенов.
-- `hmacSha256(secret, data)` — подпись: так GitHub подписывает вебхуки.
-- `safeEqual(a, b)` — сравнение за постоянное время через `crypto.timingSafeEqual`. Обычное `===` останавливается на первом несовпавшем символе, и по времени ответа можно подбирать подпись. Разная длина и не-строки дают `false` без исключения.
 
 ## pagination.js
 

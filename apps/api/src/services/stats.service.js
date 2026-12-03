@@ -164,7 +164,7 @@ function scopeSql(user, repositoryId) {
   const repository = repositoryId
     ? Prisma.sql`AND a."repositoryId" = ${repositoryId}`
     : Prisma.empty
-  return Prisma.sql`${owner} ${repository}`
+  return Prisma.sql`AND a."isReference" = false ${owner} ${repository}`
 }
 
 export async function computeTrends(user, { days, repositoryId }, now = new Date()) {

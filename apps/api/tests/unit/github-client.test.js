@@ -9,7 +9,6 @@ import {
   translateGithubError
 } from "../../src/integrations/github/live-client.js"
 import {
-  delayUntilReset,
   getRateLimitSnapshot,
   parseRateLimit,
   recordRateLimit,
@@ -485,12 +484,5 @@ describe("rate-limit", () => {
       search: { remaining: 10, limit: 30, resetAt: null }
     })
     expect(recordRateLimit({})).toBeNull()
-  })
-
-  it("delayUntilReset считает задержку до resetAt, минимум секунда, без resetAt — минута", () => {
-    const now = Date.parse("2026-12-02T10:00:00Z")
-    expect(delayUntilReset({ details: { resetAt: "2026-12-02T10:05:00Z" } }, now)).toBe(300_000)
-    expect(delayUntilReset({ details: { resetAt: "2026-12-02T09:00:00Z" } }, now)).toBe(1000)
-    expect(delayUntilReset(new Error("x"), now)).toBe(60_000)
   })
 })

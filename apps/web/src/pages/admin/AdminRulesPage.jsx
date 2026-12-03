@@ -22,7 +22,7 @@ import { cx } from "@/lib/cx.js"
 import { messageFor } from "@/lib/errors.js"
 import { formatDate, plural } from "@/lib/format.js"
 import page from "../AppPage.module.css"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 
 const AUDIT_PARAMS = { entity: "Rule", action: "rule.update", limit: 1 }
 

@@ -14,10 +14,6 @@ export const SPECTRUM_ORDER = [...CATEGORIES]
   .sort((a, b) => a.physicalOrder - b.physicalOrder)
   .map((category) => category.key)
 
-export const CATEGORY_LABELS = Object.fromEntries(
-  CATEGORIES.map((category) => [category.key, category.label])
-)
-
 export function emptyCategoryPoints() {
   return Object.fromEntries(CATEGORY_KEYS.map((key) => [key, 0]))
 }

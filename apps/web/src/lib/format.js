@@ -11,11 +11,6 @@ const dateFormat = new Intl.DateTimeFormat(LOCALE, {
   minute: "2-digit"
 })
 
-const dayFormat = new Intl.DateTimeFormat(LOCALE, {
-  day: "numeric",
-  month: "short",
-  year: "numeric"
-})
 const timeFormat = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit" })
 const numberFormat = new Intl.NumberFormat(LOCALE)
 const pointsFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 })
@@ -36,11 +31,6 @@ function stripYearSuffix(text) {
 export function formatDate(value) {
   const date = toDate(value)
   return date ? stripYearSuffix(dateFormat.format(date)) : "—"
-}
-
-export function formatDay(value) {
-  const date = toDate(value)
-  return date ? dayFormat.format(date).replace(/\s?г\.$/, "") : "—"
 }
 
 const shortDayFormat = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" })

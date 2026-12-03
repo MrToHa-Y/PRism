@@ -13,7 +13,7 @@ function parseArgs(argv) {
   const [mode = "up", ...rest] = argv
   const index = rest.indexOf("--public-url")
   const publicUrl = index === -1 ? null : rest[index + 1]
-  return { mode, publicUrl }
+  return { mode, publicUrl, history: rest.includes("--history") }
 }
 
 function corsOrigin(publicUrl) {
@@ -47,7 +47,7 @@ function docker(args, env = process.env) {
 }
 
 function main() {
-  const { mode, publicUrl } = parseArgs(process.argv.slice(2))
+  const { mode, publicUrl, history } = parseArgs(process.argv.slice(2))
   ensureEnvFile()
   if (mode === "down") {
     docker([...compose, "down", "-v"])
@@ -60,13 +60,17 @@ function main() {
   const origin = corsOrigin(publicUrl)
   docker([...compose, "up", "--build", "-d", "--wait", "--wait-timeout", "600"], {
     ...process.env,
-    PRISM_CORS_ORIGIN: origin
+    PRISM_CORS_ORIGIN: origin,
+    ...(history ? { PRISM_DEMO_HISTORY: "true" } : {})
   })
   console.log(
     "\nPRism: http://localhost:8080 · admin@prism.local / Admin12345! · maintainer@prism.local / Demo12345!"
   )
   if (publicUrl) {
     console.log(`Публичный адрес разрешён для входа: ${new URL(publicUrl).origin}`)
+  }
+  if (history) {
+    console.log("Добавлена демо-история за 60 дней: удалить её можно только npm run demo:down")
   }
 }
 

@@ -21,7 +21,7 @@ import { cx } from "@/lib/cx.js"
 import { ageLabel, formatDate, formatNumber, formatPercent } from "@/lib/format.js"
 import page from "../AppPage.module.css"
 import NotFoundPage from "../NotFoundPage.jsx"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./ContributorPage.module.css"
 
 export function averageCategoryPoints(analyses = []) {

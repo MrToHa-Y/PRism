@@ -71,15 +71,3 @@
     height: 90px;
   }
 }
-
-.request {
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-
-.request code {
-  color: var(--text-secondary);
-  font-family: inherit;
-  user-select: all;
-}

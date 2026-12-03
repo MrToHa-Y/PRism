@@ -13,9 +13,12 @@ export function canAccessAnalysis(user, analysis) {
 
 export function analysisScopeWhere(user) {
   if (isAdmin(user)) {
-    return {}
+    return { isReference: false }
   }
-  return { OR: [{ createdById: user.id }, { repository: { addedById: user.id } }] }
+  return {
+    isReference: false,
+    OR: [{ createdById: user.id }, { repository: { addedById: user.id } }]
+  }
 }
 
 export function canManageRepository(user, repository) {

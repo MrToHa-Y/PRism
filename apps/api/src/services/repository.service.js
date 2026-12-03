@@ -15,11 +15,17 @@ function withCount({ _count, ...repository }) {
   return { ...repository, analysesCount: _count.analyses }
 }
 
-const countInclude = { _count: { select: { analyses: true } } }
+const countInclude = { _count: { select: { analyses: { where: { isReference: false } } } } }
+
+const HIDE_REFERENCE_ONLY = { NOT: { isDemo: true, analyses: { none: { isReference: false } } } }
 
 export async function listRepositories(user, { page, limit, q }) {
   const where = {
-    AND: [repositoryScopeWhere(user), q ? { fullName: { contains: q, mode: "insensitive" } } : {}]
+    AND: [
+      repositoryScopeWhere(user),
+      HIDE_REFERENCE_ONLY,
+      q ? { fullName: { contains: q, mode: "insensitive" } } : {}
+    ]
   }
   const [rows, total] = await Promise.all([
     prisma.repository.findMany({
@@ -88,7 +94,7 @@ export async function createRepository(user, { fullName }, options = {}) {
 export async function getRepository(user, id) {
   const repository = await findManageable(user, id)
   const recentAnalyses = await prisma.analysis.findMany({
-    where: { repositoryId: id },
+    where: { repositoryId: id, isReference: false },
     select: ANALYSIS_LIST_SELECT,
     orderBy: { createdAt: "desc" },
     take: RECENT_ANALYSES

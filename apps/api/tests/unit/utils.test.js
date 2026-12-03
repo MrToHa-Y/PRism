@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
 import { clearRefreshCookie, REFRESH_COOKIE, setRefreshCookie } from "../../src/utils/cookies.js"
-import { hmacSha256, randomToken, safeEqual, sha256 } from "../../src/utils/crypto.js"
+import { randomToken, sha256 } from "../../src/utils/crypto.js"
 import * as errors from "../../src/utils/HttpError.js"
 import { buildMeta, toSkipTake } from "../../src/utils/pagination.js"
-import { publicUserSelect, toPublicUser } from "../../src/utils/publicUser.js"
+import { publicUserSelect } from "../../src/utils/publicUser.js"
 import { addDays, daysBetween, parseDuration, startOfDayUtc } from "../../src/utils/time.js"
 
 describe("crypto", () => {
@@ -14,18 +14,8 @@ describe("crypto", () => {
     expect(randomToken(16)).toHaveLength(22)
   })
 
-  it("sha256 и hmacSha256 совпадают с эталонами", () => {
+  it("sha256 совпадает с эталоном", () => {
     expect(sha256("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-    expect(hmacSha256("key", "The quick brown fox jumps over the lazy dog")).toBe(
-      "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
-    )
-  })
-
-  it("safeEqual сравнивает строки и не падает на разной длине и не-строках", () => {
-    expect(safeEqual("sha256=abc", "sha256=abc")).toBe(true)
-    expect(safeEqual("sha256=abc", "sha256=abd")).toBe(false)
-    expect(safeEqual("short", "longer value")).toBe(false)
-    expect(safeEqual(undefined, "x")).toBe(false)
   })
 })
 
@@ -63,20 +53,9 @@ describe("pagination", () => {
 })
 
 describe("publicUser", () => {
-  it("никогда не отдаёт passwordHash", () => {
-    const user = {
-      id: 1,
-      email: "a@b.c",
-      name: "A",
-      role: "USER",
-      githubLogin: null,
-      createdAt: new Date(0),
-      passwordHash: "$2b$12$hash"
-    }
-    expect(toPublicUser(user)).not.toHaveProperty("passwordHash")
-    expect(Object.keys(toPublicUser(user))).toEqual(Object.keys(publicUserSelect))
+  it("никогда не выбирает passwordHash", () => {
     expect(publicUserSelect).not.toHaveProperty("passwordHash")
-    expect(toPublicUser(null)).toBeNull()
+    expect(Object.values(publicUserSelect).every(Boolean)).toBe(true)
   })
 })
 

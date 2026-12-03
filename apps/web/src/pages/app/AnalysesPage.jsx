@@ -22,7 +22,7 @@ import { useHotkeys } from "@/hooks/useHotkeys.js"
 import { useInboxStream } from "@/hooks/useInboxStream.js"
 import { useUrlFilters } from "@/hooks/useUrlFilters.js"
 import { formatNumber } from "@/lib/format.js"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./AnalysesPage.module.css"
 
 const DEFAULTS = { sort: "createdAt", order: "desc", page: 1, limit: 25 }

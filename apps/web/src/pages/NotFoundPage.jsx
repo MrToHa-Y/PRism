@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/Button.jsx"
 import { useAuth } from "@/hooks/useAuth.js"
-import { PageTitle } from "./StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import { StatusScreen } from "./StatusScreen.jsx"
 
 export default function NotFoundPage() {

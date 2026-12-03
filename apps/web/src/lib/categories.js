@@ -20,10 +20,3 @@ export function categoryMeta(key) {
 export function categoryList() {
   return CATEGORY_KEYS.map(categoryMeta)
 }
-
-export function describeCategoryPoints(categoryPoints = {}) {
-  return CATEGORY_KEYS.map((key) => ({
-    ...categoryMeta(key),
-    points: Number(categoryPoints[key] ?? 0)
-  }))
-}

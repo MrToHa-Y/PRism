@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  SPECTRUM_ORDER,
-  buildRays,
-  layoutLabels,
-  rayAngles,
-  rayThickness,
-  spreadAngle,
-  whiteness
-} from "../src/index.js"
+import { layoutLabels, rayAngles, rayThickness, spreadAngle, whiteness } from "../src/index.js"
 
 describe("spreadAngle", () => {
   it("follows 4 + 0.24 * score", () => {
@@ -52,33 +44,6 @@ describe("whiteness", () => {
     expect(whiteness(29)).toBeCloseTo(1 / 30)
     expect(whiteness(30)).toBe(0)
     expect(whiteness(78)).toBe(0)
-  })
-})
-
-describe("buildRays", () => {
-  it("orders rays by the physical spectrum and marks empty categories as dashed", () => {
-    const rays = buildRays(
-      78,
-      { author: 30, description: 23, commits: 5, diff: 10, branch: 5, traces: 0, llm: 5 },
-      { x: 487, y: 176 },
-      229
-    )
-    expect(rays.map((ray) => ray.category)).toEqual(SPECTRUM_ORDER)
-    expect(rays[0].category).toBe("llm")
-    expect(rays[6]).toMatchObject({
-      category: "author",
-      points: 30,
-      thickness: 16.5,
-      dashed: false
-    })
-    expect(rays[1]).toMatchObject({ category: "traces", dashed: true })
-    expect(rays[3].end.y).toBeCloseTo(176)
-    expect(rays[6].end.y).toBeGreaterThan(176)
-  })
-
-  it("works with default arguments", () => {
-    const rays = buildRays(0)
-    expect(rays.every((ray) => ray.dashed)).toBe(true)
   })
 })
 

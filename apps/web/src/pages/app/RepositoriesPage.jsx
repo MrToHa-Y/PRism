@@ -18,7 +18,7 @@ import { useConfig } from "@/hooks/useConfig.js"
 import { cx } from "@/lib/cx.js"
 import { messageFor } from "@/lib/errors.js"
 import page from "../AppPage.module.css"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 
 const LIST = { limit: 100 }
 

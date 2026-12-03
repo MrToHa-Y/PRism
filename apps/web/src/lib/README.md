@@ -9,7 +9,6 @@
 | Функция                                | Пример                                                                                                                                                                                                              |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `formatDate(iso)`                      | `3 дек. 2026, 14:05`                                                                                                                                                                                                |
-| `formatDay(iso)`                       | `3 дек. 2026`                                                                                                                                                                                                       |
 | `formatRelative(iso)`                  | `5 мин назад`, `2 ч назад`, старше — дата (через `Intl.RelativeTimeFormat`, короткий стиль)                                                                                                                         |
 | `formatNumber(n)`                      | `12 480` (неразрывный пробел между разрядами)                                                                                                                                                                       |
 | `formatPercent(share)`                 | `0.274` → `27%`                                                                                                                                                                                                     |
@@ -22,7 +21,7 @@
 
 ## categories.js
 
-`categoryMeta(key)` → `{ key, label: "Описание", order, cssVar: "var(--spectrum-description)", softVar, glowVar, glyph }` для каждой из семи категорий. `categoryList()` — все семь в порядке `CATEGORY_KEYS`. `describeCategoryPoints(points)` — тот же список с баллами каждой категории (нули тоже), для разбивки скора. Названия берутся из `@prism/shared`, чтобы они совпадали с отчётом API.
+`categoryMeta(key)` → `{ key, label: "Описание", order, cssVar: "var(--spectrum-description)", softVar, glowVar, glyph }` для каждой из семи категорий. `categoryList()` — все семь в порядке `CATEGORY_KEYS`. Названия берутся из `@prism/shared`, чтобы они совпадали с отчётом API.
 
 ## verdict.js
 

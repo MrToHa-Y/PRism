@@ -13,7 +13,7 @@ import { useHashScroll } from "@/hooks/useHashScroll.js"
 import { categoryList } from "@/lib/categories.js"
 import { cx } from "@/lib/cx.js"
 import { plural } from "@/lib/format.js"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./RulesCatalogPage.module.css"
 
 const HEAVY = 15

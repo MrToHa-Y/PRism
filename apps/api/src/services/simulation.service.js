@@ -70,7 +70,12 @@ export function compareOutcomes(rows) {
 
 function loadSample({ days, limit }, now) {
   return prisma.analysis.findMany({
-    where: { status: "DONE", score: { not: null }, createdAt: { gte: addDays(now, -days) } },
+    where: {
+      status: "DONE",
+      isReference: false,
+      score: { not: null },
+      createdAt: { gte: addDays(now, -days) }
+    },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: limit,
     select: {

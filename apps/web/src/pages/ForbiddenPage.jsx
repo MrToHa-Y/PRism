@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router"
 import { Button } from "@/components/ui/Button.jsx"
-import { PageTitle } from "./StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import { BlockedPrism, StatusScreen } from "./StatusScreen.jsx"
 
 const TEXT = {

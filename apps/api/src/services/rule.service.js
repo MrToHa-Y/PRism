@@ -105,7 +105,7 @@ export async function computePrecision() {
              COUNT(*) FILTER (WHERE a.decision = 'FALSE_POSITIVE')::int AS fp
       FROM "AnalysisSignal" s
       JOIN "Analysis" a ON a.id = s."analysisId"
-      WHERE s.status = 'TRIGGERED'
+      WHERE s.status = 'TRIGGERED' AND a."isReference" = false
       GROUP BY s."ruleId"
     `
   ])

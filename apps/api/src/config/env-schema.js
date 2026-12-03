@@ -92,7 +92,7 @@ export const envSchema = z
     CHECK_RUNS: bool(false),
     METRICS_ENABLED: bool(true),
     DEMO_MODE: bool(false),
-    SEED_DEMO_HISTORY: bool(true),
+    SEED_DEMO_HISTORY: bool(false),
     RETENTION_DAYS: int(180, 1, 3650),
     WORKER_CONCURRENCY: int(2, 1, 32),
     LOG_LEVEL: z.preprocess(

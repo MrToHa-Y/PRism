@@ -51,8 +51,4 @@ export const Checkbox = forwardRef(function Checkbox(
   )
 })
 
-export function Radio(props) {
-  return <Checkbox {...props} type="radio" />
-}
-
 export default Checkbox

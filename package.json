@@ -18,6 +18,7 @@
     "dev": "concurrently -n api,worker,web -c blue,magenta,green \"npm run dev -w @prism/api\" \"npm run worker -w @prism/api\" \"npm run dev -w @prism/web\"",
     "demo": "node scripts/demo.js up",
     "demo:down": "node scripts/demo.js down",
+    "e2e": "node scripts/e2e.js",
     "test": "npm run test --workspaces --if-present",
     "test:coverage": "npm run test:coverage --workspaces --if-present",
     "lint": "eslint .",

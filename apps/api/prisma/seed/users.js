@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs"
 
-const DEMO_USERS = {
+export const DEMO_USERS = {
   admin: {
     email: "admin@prism.local",
     password: "Admin12345!",

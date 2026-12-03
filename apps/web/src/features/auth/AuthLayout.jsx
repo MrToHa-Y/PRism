@@ -1,7 +1,7 @@
 import { Link } from "react-router"
 import { PrismLogo } from "@/components/prism/PrismLogo.jsx"
 import { RefractionBackground } from "@/components/prism/RefractionBackground.jsx"
-import { PageTitle } from "@/pages/StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./AuthLayout.module.css"
 
 export function AuthLayout({ pageTitle, title, subtitle, footer, children }) {

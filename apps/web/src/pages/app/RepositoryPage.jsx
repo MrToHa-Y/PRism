@@ -20,7 +20,7 @@ import { formatNumber, formatPercent } from "@/lib/format.js"
 import page from "../AppPage.module.css"
 import ForbiddenPage from "../ForbiddenPage.jsx"
 import NotFoundPage from "../NotFoundPage.jsx"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 
 const TABS = [
   { value: "overview", label: "Обзор", panelId: "repo-panel" },

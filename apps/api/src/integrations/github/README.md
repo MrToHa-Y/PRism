@@ -77,7 +77,6 @@
 После каждого ответа (и успешного, и с ошибкой) `recordRateLimit(headers, resource)` читает заголовки `x-ratelimit-limit`, `x-ratelimit-remaining`, `x-ratelimit-reset` и запоминает остаток отдельно для `core` (обычные запросы) и `search` (поиск). Ресурс берётся из аргумента или из заголовка `x-ratelimit-resource`; другие ресурсы (например, `graphql`) не хранятся.
 
 - `getRateLimitSnapshot()` — копия текущего снимка `{ core, search }`, позже её покажут страница статуса и метрики;
-- `delayUntilReset(error)` — сколько миллисекунд ждать до сброса по `error.details.resetAt`: не меньше секунды, а без `resetAt` — минута. Пригодится очереди, чтобы отложить задачу, а не повторять её впустую.
 
 ### `cache.js`
 

@@ -24,7 +24,7 @@ import { cx } from "@/lib/cx.js"
 import { formatDuration } from "@/lib/format.js"
 import report from "../app/AnalysisReportPage.module.css"
 import NotFoundPage from "../NotFoundPage.jsx"
-import { PageTitle } from "../StubPage.jsx"
+import { PageTitle } from "@/components/layout/PageTitle.jsx"
 import styles from "./DemoReportPage.module.css"
 
 export function countSignals(signals = []) {
