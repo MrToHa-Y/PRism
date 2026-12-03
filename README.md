@@ -72,7 +72,9 @@ PRism решает задачу иначе. Он не выносит приго�
 | helmet, express-rate-limit, pino | Заголовки безопасности, лимиты запросов, структурные логи с `requestId`                   |
 | Vitest 3 + Supertest             | Юнит-тесты движка и интеграционные HTTP-тесты на настоящей базе                           |
 | Redis 7 + BullMQ                 | Очередь анализов и воркер, билеты SSE, общие счётчики лимитов                             |
-| React + Vite, CSS Modules        | Веб-кабинет (фазы 13–15)                                                                  |
+| React 19 + Vite 7, CSS Modules   | Веб-кабинет: своя дизайн-система на токенах, без UI-библиотек                             |
+| React Router 7, TanStack Query 5 | Маршруты с ленивыми страницами и гардами по ролям; кэш запросов с инвалидацией по ключам  |
+| ittybitty (WebGL2), lucide-react | Шейдер рифлёного стекла на экранах входа (MIT); иконки интерфейса (ISC)                   |
 | Docker Compose                   | PostgreSQL и Redis одной командой для разработки                                          |
 | ESLint, Prettier                 | Единый стиль кода                                                                         |
 
@@ -445,6 +447,18 @@ curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TO
 
 Четыре эндпоинта живого статуса работают только с очередью (`QUEUE_ENABLED=true` и непустой `REDIS_URL`), без неё отвечают 404 `FEATURE_DISABLED`. Маршруты GitHub App отвечают 404 `FEATURE_DISABLED`, пока выключен флаг `GITHUB_APP`.
 
+## Веб-кабинет
+
+Кабинет — React-приложение в `apps/web`, которое общается с API через `/api` (в разработке Vite проксирует запросы на `localhost:3000`).
+
+- **Сессия.** Access-токен живёт только в памяти вкладки, refresh-токен — в HttpOnly-cookie. После перезагрузки страницы сессию восстанавливает `POST /api/auth/refresh`. Если сразу несколько запросов получили 401 `TOKEN_EXPIRED`, клиент делает один refresh и повторяет их все ([`apps/web/src/api`](apps/web/src/api/README.md)).
+- **Гарды.** `/app/*` только для вошедших (гость уходит на `/login?next=…` и после входа возвращается обратно), `/admin/*` только для роли admin, остальным показывается 403. Настоящую проверку прав делает API ([`apps/web/src/auth`](apps/web/src/auth/README.md)).
+- **Формы** проверяются теми же Zod-схемами из `packages/shared`, что и запросы на сервере. Ответ 429 показывает обратный отсчёт до снятия лимита.
+- **Призма.** Отчёт рисует пул-реквест как белый луч, который призма раскладывает на семь цветных лучей по категориям правил: толщина луча — баллы категории, ширина веера — общий скор. Формулы общие с бэкендом и макетом в Figma ([`apps/web/src/components/prism`](apps/web/src/components/prism/README.md)).
+- **Дизайн-система.** Тёмная тема, токены из брифа (`docs/design-brief.md`), спектр только на данных и в одном акценте на экран, стекло и рифление на экранах входа. Режим проектора для показа на защите ([`apps/web/src/styles`](apps/web/src/styles/README.md), [`apps/web/src/components/ui`](apps/web/src/components/ui/README.md)).
+
+Демо-отчёт эталонного PR открывается без входа: http://localhost:5173/demo/5. Устройство приложения по папкам — [`apps/web/README.md`](apps/web/README.md), сторонние материалы и лицензии — [`docs/CREDITS.md`](docs/CREDITS.md).
+
 ## Как работает анализ
 
 1. **Контекст.** Клиент GitHub собирает PR, файлы диффа, коммиты, профиль автора и его активность за сутки ([`apps/api/src/integrations/github`](apps/api/src/integrations/github/README.md)). В режиме фикстур те же данные берутся из `apps/api/fixtures/github`.
@@ -466,6 +480,7 @@ curl -i http://localhost:3000/api/analyses/1 -H "Authorization: Bearer $OTHER_TO
 npm test -w @prism/api                 # 611 тестов API (нужны контейнеры из npm run setup)
 npm run test:coverage -w @prism/api    # с покрытием, порог 80% для analyzer, services, middleware
 npm test -w @prism/shared              # тесты общих схем
+npm test -w @prism/web                 # тесты веб-кабинета (Vitest + Testing Library)
 npm run lint                           # ESLint
 ```
 

@@ -6,3 +6,4 @@ package-lock.json
 docs
 prism-design-kit
 .claude/settings.local.json
+apps/web/src/vendor

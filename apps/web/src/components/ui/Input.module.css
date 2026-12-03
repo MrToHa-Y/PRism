@@ -1,0 +1,126 @@
+.control {
+  --ring-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-1);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.control:hover:not(.disabled) {
+  border-color: var(--border-strong);
+}
+
+.control:focus-within {
+  border-color: var(--border-strong);
+  background: var(--bg-raised);
+}
+
+.control:has(input:focus-visible)::after {
+  opacity: 1;
+}
+
+.md {
+  height: 40px;
+}
+
+.lg {
+  height: 48px;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  outline: none;
+}
+
+.lg .input {
+  font-size: 15px;
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.input:focus-visible {
+  outline: none;
+}
+
+.input:-webkit-autofill {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0 40px var(--surface-1) inset;
+  caret-color: var(--text-primary);
+  transition: background-color 9999s;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.iconLeft,
+.suffix {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--text-muted);
+}
+
+.iconLeft svg {
+  width: 18px;
+  height: 18px;
+}
+
+.suffix {
+  margin-right: calc(var(--space-2) * -1);
+}
+
+.invalid,
+.invalid:hover:not(.disabled),
+.invalid:focus-within {
+  border-color: var(--status-danger);
+}
+
+.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.disabled .input {
+  cursor: not-allowed;
+}
+
+.readonly {
+  background: transparent;
+  border-style: dashed;
+}
+
+.reveal {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.reveal:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.reveal:focus-visible {
+  outline-offset: 0;
+}

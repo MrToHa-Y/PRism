@@ -1,9 +1,20 @@
+import { Suspense, useEffect } from "react"
+import { Outlet, ScrollRestoration } from "react-router"
+import { ErrorBoundary } from "./components/layout/ErrorBoundary.jsx"
+import { FullScreenLoader } from "./components/layout/FullScreenLoader.jsx"
+import { applyTheme } from "./lib/theme.js"
+
 export default function App() {
+  useEffect(() => {
+    applyTheme()
+  }, [])
+
   return (
-    <main className="bootstrap">
-      <img src="/favicon.svg" alt="" width="48" height="48" />
-      <h1>PRism</h1>
-      <p>Каркас веб-кабинета готов. Интерфейс появится в Фазе 13.</p>
-    </main>
+    <ErrorBoundary>
+      <Suspense fallback={<FullScreenLoader />}>
+        <Outlet />
+      </Suspense>
+      <ScrollRestoration />
+    </ErrorBoundary>
   )
 }

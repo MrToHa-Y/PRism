@@ -1,0 +1,81 @@
+.root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.landing,
+.auth,
+.void {
+  background: var(--bg-void);
+}
+
+.app {
+  position: fixed;
+  z-index: -1;
+  background: var(--bg-base);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+}
+
+.source {
+  animation: drift 24s var(--ease-standard) infinite alternate;
+}
+
+@keyframes drift {
+  to {
+    transform: translate3d(-6%, 4%, 0) scale(1.08);
+  }
+}
+
+.glow {
+  position: absolute;
+}
+
+.glowTopLeft {
+  top: -220px;
+  left: -160px;
+}
+
+.glowCenter {
+  top: 18%;
+  left: 38%;
+}
+
+.glowRight {
+  top: -80px;
+  right: -200px;
+}
+
+.appGlowA,
+.appGlowB {
+  --glow-opacity: 0.12;
+}
+
+.appGlowA {
+  top: -320px;
+  left: -200px;
+}
+
+.appGlowB {
+  top: -260px;
+  left: 240px;
+  width: 520px;
+}
+
+.rays {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source {
+    animation: none;
+  }
+}

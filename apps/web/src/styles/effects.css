@@ -1,0 +1,251 @@
+@property --spectral-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.03));
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+}
+
+.glass--modal {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.04));
+  backdrop-filter: blur(32px) saturate(140%);
+  -webkit-backdrop-filter: blur(32px) saturate(140%);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    var(--shadow-3);
+}
+
+.spectral-border {
+  position: relative;
+  isolation: isolate;
+}
+
+.spectral-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--spectral-angle),
+    var(--spectrum-author),
+    var(--spectrum-description),
+    var(--spectrum-commits),
+    var(--spectrum-diff),
+    var(--spectrum-branch),
+    var(--spectrum-traces),
+    var(--spectrum-llm),
+    var(--spectrum-author)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  z-index: -1;
+  pointer-events: none;
+  transition: --spectral-angle 600ms var(--ease-standard);
+}
+
+.spectral-border:hover::before {
+  --spectral-angle: 90deg;
+}
+
+.ring {
+  position: relative;
+}
+
+.ring::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  padding: 2px;
+  border-radius: calc(var(--ring-radius, var(--radius-sm)) + 4px);
+  background: conic-gradient(
+    from 200deg,
+    var(--spectrum-author),
+    var(--spectrum-description),
+    var(--spectrum-commits),
+    var(--spectrum-diff),
+    var(--spectrum-branch),
+    var(--spectrum-traces),
+    var(--spectrum-llm),
+    var(--spectrum-author)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.ring:focus-visible {
+  outline: none;
+}
+
+.ring:focus-visible::after,
+.ring:has(:focus-visible)::after,
+.ring[data-focus="true"]::after {
+  opacity: 1;
+}
+
+.fluted {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-void);
+}
+
+.fluted__source {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(30% 40% at 30% 40%, var(--spectrum-author-glow), transparent 70%),
+    radial-gradient(25% 35% at 55% 55%, var(--spectrum-commits-glow), transparent 70%),
+    radial-gradient(30% 40% at 75% 45%, var(--spectrum-traces-glow), transparent 70%);
+  filter: blur(40px);
+}
+
+.fluted__glass {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(255 255 255 / 0) 0,
+    rgb(255 255 255 / 0.09) 22px,
+    rgb(255 255 255 / 0) 28px
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.glow {
+  position: absolute;
+  width: 640px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow-color), transparent);
+  filter: blur(80px);
+  opacity: var(--glow-opacity, 0.35);
+  pointer-events: none;
+}
+
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  z-index: var(--z-overlay);
+}
+
+.aberration {
+  transition: text-shadow 320ms var(--ease-standard);
+}
+
+.aberration:hover {
+  text-shadow:
+    -1.5px 0 rgb(243 96 109 / 0.6),
+    1.5px 0 rgb(101 167 250 / 0.6);
+}
+
+.sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / 0.1) 50%, transparent 60%);
+  transform: translateX(-100%);
+  animation: sheen 900ms var(--ease-emphasized) 1 forwards;
+  pointer-events: none;
+}
+
+@keyframes sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.live-dot {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-live);
+  flex: none;
+}
+
+.live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--status-live);
+  animation: live-pulse 2000ms var(--ease-standard) infinite;
+}
+
+@keyframes live-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes shimmer {
+  0%,
+  100% {
+    background-color: rgb(255 255 255 / 0.04);
+  }
+  50% {
+    background-color: rgb(255 255 255 / 0.07);
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes spin-sheen {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot::after {
+    display: none;
+  }
+}
+
+.reduce-motion .live-dot::after {
+  display: none;
+}

@@ -1,0 +1,100 @@
+.badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.sm {
+  height: 20px;
+  padding: 0 var(--space-2);
+  font-size: 11px;
+}
+
+.md {
+  height: 24px;
+  padding: 0 10px;
+}
+
+.lg {
+  height: 32px;
+  padding: 0 var(--space-3);
+  font-size: 13px;
+}
+
+.outline {
+  border-color: var(--border-strong);
+}
+
+.filled {
+  background: var(--surface-3);
+  color: var(--text-primary);
+}
+
+.plain {
+  padding-inline: 0;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.mutedDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.vouched {
+  border-color: rgb(229 245 253 / 0.6);
+  color: var(--verdict-clean);
+}
+
+.denounced {
+  border-color: rgb(239 102 97 / 0.6);
+  color: var(--status-danger);
+}
+
+.trace {
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.flag {
+  border-color: var(--border-default);
+  border-radius: var(--radius-xs);
+}
+
+.flagName {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.flagDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--text-muted);
+}
+
+.flagOn {
+  color: var(--text-primary);
+}
+
+.flagOn .flagDot {
+  border-color: var(--verdict-clean);
+  background: var(--verdict-clean);
+  box-shadow: 0 0 6px var(--verdict-clean-glow);
+}

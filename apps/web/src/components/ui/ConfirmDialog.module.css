@@ -1,0 +1,19 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.consequences {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.code {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: rgb(255 255 255 / 0.06);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}

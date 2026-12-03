@@ -1,0 +1,110 @@
+.wrap {
+  --row-height: 56px;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.compact {
+  --row-height: 44px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 40px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 calc(var(--space-1) * -1);
+  padding: var(--space-1);
+  border-radius: var(--radius-xs);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.sortButton:hover,
+.head[aria-sort] .sortButton {
+  color: var(--text-primary);
+}
+
+.sortIdle {
+  opacity: 0.5;
+}
+
+.row {
+  height: var(--row-height);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.row > td {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.row:hover {
+  background: rgb(255 255 255 / 0.025);
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.selected,
+.selected:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.cell {
+  padding: 0 var(--space-4);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.end {
+  text-align: right;
+}
+
+.numeric {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.selectCell {
+  width: 48px;
+  padding: 0 0 0 var(--space-4);
+  vertical-align: middle;
+}
+
+.selectCell label {
+  vertical-align: middle;
+}
+
+.stateCell {
+  padding: 0;
+}

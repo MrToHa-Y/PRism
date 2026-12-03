@@ -1,0 +1,98 @@
+.root {
+  position: relative;
+  flex: none;
+}
+
+.root svg {
+  overflow: visible;
+}
+
+.track,
+.value,
+.cleanGlow {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.track {
+  stroke: var(--surface-3);
+}
+
+.clean {
+  stroke: var(--verdict-clean);
+}
+
+.cleanGlow {
+  stroke: var(--verdict-clean-glow);
+}
+
+.review {
+  stroke: var(--verdict-review);
+}
+
+.tick {
+  outline: none;
+}
+
+.tickLine {
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.tickLabel {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tickHit {
+  fill: transparent;
+}
+
+.draggable {
+  cursor: grab;
+}
+
+.draggable:active {
+  cursor: grabbing;
+}
+
+.draggable:hover .tickLine,
+.draggable:focus-visible .tickLine {
+  stroke: var(--text-primary);
+}
+
+.draggable:focus-visible .tickHit {
+  stroke: var(--verdict-clean);
+  stroke-width: 1.5;
+}
+
+.center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: var(--space-2);
+  pointer-events: none;
+}
+
+.number {
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.caption {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}

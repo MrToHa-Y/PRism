@@ -1,0 +1,70 @@
+.popover {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  min-width: 200px;
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: rgb(20 23 29 / 0.92);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    var(--shadow-2);
+  animation: drop var(--duration-base) var(--ease-standard);
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.item:hover,
+.item:focus-visible {
+  background: rgb(255 255 255 / 0.05);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.itemIcon {
+  display: inline-flex;
+}
+
+.itemIcon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.danger {
+  color: var(--status-danger);
+}
+
+.danger:hover,
+.danger:focus-visible {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+.separator {
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--border-subtle);
+}

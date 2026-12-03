@@ -1,0 +1,142 @@
+:root {
+  color-scheme: dark;
+
+  --bg-void: #040406;
+  --bg-base: #08090c;
+  --bg-raised: #0f1217;
+  --surface-1: #14171d;
+  --surface-2: #1d2027;
+  --surface-3: #272b34;
+
+  --border-subtle: rgb(255 255 255 / 0.06);
+  --border-default: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.18);
+
+  --glass-fill: rgb(255 255 255 / 0.04);
+  --glass-fill-strong: rgb(255 255 255 / 0.07);
+  --glass-highlight: rgb(255 255 255 / 0.14);
+
+  --text-primary: #f3f5f9;
+  --text-secondary: #a8aebb;
+  --text-muted: #6f7581;
+  --text-inverse: #08090c;
+
+  --spectrum-author: #ac8ff8;
+  --spectrum-description: #65a7fa;
+  --spectrum-commits: #3ecce2;
+  --spectrum-diff: #56d298;
+  --spectrum-branch: #eacc56;
+  --spectrum-traces: #f99549;
+  --spectrum-llm: #f3606d;
+
+  --soft-alpha: 0.14;
+  --glow-alpha: 0.4;
+
+  --spectrum-author-soft: rgb(172 143 248 / var(--soft-alpha));
+  --spectrum-description-soft: rgb(101 167 250 / var(--soft-alpha));
+  --spectrum-commits-soft: rgb(62 204 226 / var(--soft-alpha));
+  --spectrum-diff-soft: rgb(86 210 152 / var(--soft-alpha));
+  --spectrum-branch-soft: rgb(234 204 86 / var(--soft-alpha));
+  --spectrum-traces-soft: rgb(249 149 73 / var(--soft-alpha));
+  --spectrum-llm-soft: rgb(243 96 109 / var(--soft-alpha));
+
+  --spectrum-author-glow: rgb(172 143 248 / var(--glow-alpha));
+  --spectrum-description-glow: rgb(101 167 250 / var(--glow-alpha));
+  --spectrum-commits-glow: rgb(62 204 226 / var(--glow-alpha));
+  --spectrum-diff-glow: rgb(86 210 152 / var(--glow-alpha));
+  --spectrum-branch-glow: rgb(234 204 86 / var(--glow-alpha));
+  --spectrum-traces-glow: rgb(249 149 73 / var(--glow-alpha));
+  --spectrum-llm-glow: rgb(243 96 109 / var(--glow-alpha));
+
+  --spectrum-full: linear-gradient(
+    90deg,
+    var(--spectrum-author),
+    var(--spectrum-description),
+    var(--spectrum-commits),
+    var(--spectrum-diff),
+    var(--spectrum-branch),
+    var(--spectrum-traces),
+    var(--spectrum-llm)
+  );
+  --spectrum-full-vertical: linear-gradient(
+    180deg,
+    var(--spectrum-author),
+    var(--spectrum-description),
+    var(--spectrum-commits),
+    var(--spectrum-diff),
+    var(--spectrum-branch),
+    var(--spectrum-traces),
+    var(--spectrum-llm)
+  );
+
+  --verdict-clean: #e5f5fd;
+  --verdict-clean-glow: rgb(229 245 253 / 0.3);
+  --verdict-review: #f3d2a4;
+
+  --status-success: #68d7a1;
+  --status-danger: #ef6661;
+  --status-danger-soft: rgb(239 102 97 / 0.14);
+  --status-info: var(--text-secondary);
+  --status-live: var(--verdict-clean);
+
+  --grain-opacity: 0.035;
+  --beam-scale: 1;
+
+  --font-display: "Unbounded", system-ui, sans-serif;
+  --font-text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --space-10: 128px;
+
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 0.4);
+  --shadow-3: 0 24px 64px rgb(0 0 0 / 0.55);
+
+  --duration-instant: 80ms;
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --duration-light-pass: 1100ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  --sidebar-width: 248px;
+  --sidebar-collapsed: 72px;
+  --topbar-height: 64px;
+  --content-max: 1360px;
+  --landing-max: 1200px;
+
+  --z-raised: 10;
+  --z-sticky: 20;
+  --z-dropdown: 30;
+  --z-overlay: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+  --z-tooltip: 70;
+}
+
+.theme-projector {
+  --text-secondary: #c6cbd5;
+  --text-muted: #8c929f;
+  --border-subtle: rgb(255 255 255 / 0.12);
+  --border-default: rgb(255 255 255 / 0.18);
+  --glass-fill: rgb(255 255 255 / 0.08);
+  --glow-alpha: 0.55;
+  --grain-opacity: 0;
+  --beam-scale: 1.25;
+}

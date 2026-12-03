@@ -1,0 +1,80 @@
+.alert {
+  --edge: var(--text-secondary);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  overflow: hidden;
+  animation: fade-up var(--duration-base) var(--ease-standard);
+}
+
+.alert::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--edge);
+}
+
+.success {
+  --edge: var(--status-success);
+}
+
+.warning {
+  --edge: var(--verdict-review);
+}
+
+.danger {
+  --edge: var(--status-danger);
+}
+
+.icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--edge);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.title {
+  font-weight: 500;
+}
+
+.text {
+  color: var(--text-secondary);
+}
+
+.body:not(:has(.title)) .text {
+  color: var(--text-primary);
+}
+
+.title + .text {
+  margin-top: 2px;
+}
+
+.text a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.text a:hover {
+  text-decoration-color: currentColor;
+}
+
+.action {
+  flex: none;
+  align-self: center;
+}

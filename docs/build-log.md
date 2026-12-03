@@ -565,3 +565,49 @@
 - Dev-база теперь содержит демо-историю (269 анализов). Перед первым сидом сделана копия `pg_dump` в каталог задачи. Ваш анализ и эталоны на месте. Ручная проверка API — отдельный процесс на порту 3994, только GET-запросы и симуляция; к LLM не обращались, `apps/api/.env` не читался, процессы `npm run dev` не затрагивались.
 
 **Дальше:** Фаза 13 — фронтенд: токены дизайна, UI-кит, вход и маршрутизация.
+
+
+## Фаза 13. Фронтенд: основа — 2026-12-03
+
+**Сделано**
+
+- Стили (`apps/web/src/styles`): все токены раздела 5 брифа (фон, поверхности, рамки, стекло, текст, 7 цветов спектра с `-soft`/`-glow`, вердикты, шкала 4/8, радиусы, движение, слои) и режим `.theme-projector`; глобальные стили с типографикой `t-*`, `.sr-only`, `.skip-link`, reduced motion; эффекты `.glass`, `.spectral-border`, `.ring`, `.fluted`, `.grain`, `.aberration`, `.sheen`, `.live-dot`; шрифты Unbounded, Inter (вариативный, с preload в `index.html`), JetBrains Mono — локально из `@fontsource`.
+- API-слой: `client.js` (access-токен только в памяти, `credentials: include`, `ApiError` с `retryAfter` из `Retry-After`/`RateLimit`, один общий refresh на параллельные 401 `TOKEN_EXPIRED` с повтором запросов, `onAuthFailure`), 12 модулей эндпоинтов, `queryKeys.js`.
+- `ConfigProvider` (флаги с безопасными умолчаниями), `AuthProvider` (тихий refresh при старте, вход, демо-вход, регистрация с автовходом, выход, потеря сессии → `expired`), гарды `ProtectedRoute`, `GuestRoute` (`safeNext` против открытого редиректа), `RoleRoute` (403 и заметка «от 1024 px»).
+- UI-кит (`components/ui`, 30 компонентов): Button (одна primary со спектральной рамкой, спиннер-призма), поля с `aria-describedby`, Select-listbox, Slider/RangeSlider с зонами вердиктов, Tabs/SegmentedControl с блуждающим tabindex, бейджи вердикта/категории/статуса/решения/доверия/следов ИИ, Modal с фокус-ловушкой, ConfirmDialog с вводом подтверждения, тосты (≤ 3, 4 с), Tooltip/Popover на `useFloating`, Skeleton/EmptyState/ErrorState/InlineAlert, GlassCard, KpiCard, Avatar, Pagination, DataTable, CommandPalette (`Ctrl K`, `GET /search`).
+- Каркас (`components/layout`): AppShell (сворачиваемый Sidebar с сохранением состояния, мобильная панель, Topbar с крошками, поиском, индикатором очереди и меню профиля), PublicLayout, FullScreenLoader, PageLoader, ErrorBoundary/RouteErrorElement с отдельным экраном «Вышла новая версия» для ошибки загрузки чанка.
+- Призма (`components/prism`): `PrismBeam` по формулам 8.1 из `@prism/shared` (размеры report/landing/compact, ореол и ядро луча, смешение с белым ниже 30, пунктир на нуле, раскладка подписей с выносками, интерактивные лучи-кнопки, `<title>`/`<desc>` для скринридера, состояния loading/failed), `SpectrumBar`, `ScoreGauge` (240°, перетаскиваемые пороги), `CategoryGlyph`, `PrismLogo`; анимаций нет.
+- `router.jsx`: все 18 страниц брифа на настоящих путях, ленивые чанки, хлебные крошки через `handle.crumb`; заглушки `StubPage` с `<title>` через React 19.
+- Страницы входа и регистрации полностью: макет со стеклянной карточкой и рифлёным стеклом, ошибки Zod под полями, 401 общим текстом, 429 с обратным отсчётом, `EMAIL_TAKEN` со ссылкой на вход, индикатор надёжности пароля, демо-вход в демо-режиме, возврат на `next`. Демо-отчёт `/demo/:id` — предпросмотр с интерактивной призмой на данных API.
+- Тесты (Vitest + Testing Library, jsdom): `apiClient` (7), `ProtectedRoute` (8), `LoginPage` (6), `PrismBeam` (11), `SpectrumBar` (4).
+- Документация: `apps/web/README.md` и README в `src/api`, `auth`, `styles`, `hooks`, `lib`, `components/ui`, `components/prism`, `components/layout`, `features/auth`, `pages`, `tests`, `vendor/ittybitty`; раздел «Веб-кабинет» в корневом README; `docs/CREDITS.md`.
+
+**Проверки «Готово, когда»**
+
+| Проверка | Результат |
+|---|---|
+| Вход и регистрация работают с API | Отдельные экземпляры API (порт 3995) и Vite (5195, `VITE_PROXY_TARGET`). В браузере через Claude in Chrome: пустая форма → ошибки под полями; неверный пароль → 401 «Неверный email или пароль»; верный → `/app/analyses` (по `next`). Регистрация: «Пароли не совпадают» → 409 «Этот email уже зарегистрирован · Войти» → новый email: `register 201` → `login 200` → `/app` |
+| Refresh переживает перезагрузку | Перезагрузка `/app/analyses`: `POST /api/auth/refresh` 200, страница осталась открытой; cookie `prism_rt` не видна из JS, `localStorage` пуст |
+| Выход работает | Меню профиля → «Выйти»: `logout` 204, переход на `/login`, `refresh` после выхода → 401 |
+| Гарды пускают и не пускают по ролям | Гость на `/app/analyses` → `/login?next=%2Fapp%2Fanalyses`; USER на `/admin/users` → 403 «Свет не проходит», API `/system/status` → 403; ADMIN → страница и группа «Админка» в меню. Плюс 8 тестов `ProtectedRoute` |
+| `PrismBeam` на PR #5 совпадает с брифом 8.1 | `/demo/5` (openfield/tinyparse#427, 78, SLOP) против `docs/design-refs/figma/prism-beam.png`: порядок лучей LLM → Автор, толщины (Автор 16.5, Описание 13, Коммиты/Ветка/LLM 4, Дифф 6.5), «Следы ИИ 0» пунктиром, скор в центре масс, бейдж SLOP со спектральной рамкой, подписи с иконками — совпадают; наведение приглушает остальные лучи и показывает «Автор · 30 баллов». Скриншот — `docs/design-refs/research/phase13-prism-beam-pr5-browser.png` |
+| Тесты | Web: 5 файлов, 36 тестов; API: 40 файлов, 611; `@prism/shared`: 64 |
+| `npm run lint`, `prettier --check .`, `vite build` | 0 ошибок; сборка 6,2 с |
+
+**Решения и отступления от ТЗ**
+
+- `ShaderCanvas`, `RefractionBackground` и `docs/CREDITS.md` по плану относятся к фазе 15, но сделаны сейчас: рифлёное стекло — главный акцент экрана входа по брифу (11.4), а вход — часть этой фазы. Шейдеры ittybitty (Spectrum + Fluted Glass, MIT) лежат без изменений в `src/vendor/ittybitty` с контрольными суммами, грузятся отдельным чанком только при WebGL2, при reduced motion дают неподвижный кадр, без WebGL — CSS-рифление.
+- Primary-кнопка на входе и регистрации без спектральной рамки (`spectral={false}`): по брифу акцент экрана — стекло, цвет появляется только в фокус-кольце. Чтобы иерархия не терялась, primary получила объёмную заливку и верхний блик без цвета.
+- После явного выхода `ProtectedRoute` ведёт на чистый `/login` (флаг `signedOut`), а не на `/login?next=<страница выхода>`. Найдено ручной проверкой: состояние «гость» перерисовывало гард раньше, чем срабатывал переход из меню. Добавлен тест.
+- У SVG призмы роль `img` без обработчиков и `group` с интерактивными лучами (кнопки внутри `img` скринридер не увидел бы); имя — `<title>`, данные — `<desc>`.
+- Цель dev-прокси настраивается `VITE_PROXY_TARGET` (по умолчанию `localhost:3000`), чтобы проверять второй экземпляр, не трогая основной `npm run dev`.
+- zod и `zod-to-openapi` вынесены в отдельный чанк `zod` (30 КБ gzip). `zod-to-openapi` попадает в браузер, потому что схемы `@prism/shared` вызывают `.openapi()`; убрать можно, разделив пакет на схемы и OpenAPI-регистрацию, — отложено до оптимизации в фазе 15 (Lighthouse).
+- В тестовом окружении `Request` обёрнут без `signal`: роутер передаёт `AbortSignal` из jsdom, а `Request` из Node его отвергает. В браузере этой несовместимости нет.
+- Скелетон загрузки на публичных страницах был на всю ширину окна — теперь ограничен `--landing-max` (`PageLoader contained`).
+
+**Замечания**
+
+- Тестовые пользователи `phase13-…@prism.local` и `phase13-ui-…@prism.local` удалены вместе с refresh-токенами, refresh-токены входа админа за время проверки удалены, Redis DB 14 очищена. Остановлены только свои процессы (порты 3995 и 5195); процессы `npm run dev` не затрагивались. К LLM не обращались, `apps/api/.env` не читался.
+- Первая загрузка в dev-режиме — около 1,2 с (150 модулей без сборки); в продакшен-сборке главный чанк 136 КБ gzip.
+
+**Дальше:** Фаза 14 — отчёт, входящие, новый анализ и дашборд.

@@ -19,7 +19,8 @@ export default [
       "**/coverage/**",
       "**/migrations/**",
       "prism-design-kit/**",
-      "apps/api/openapi.json"
+      "apps/api/openapi.json",
+      "apps/web/src/vendor/**"
     ]
   },
   js.configs.recommended,
@@ -52,7 +53,7 @@ export default [
     }
   },
   {
-    files: ["apps/web/vite.config.js"],
+    files: ["apps/web/vite.config.js", "apps/web/vitest.config.js"],
     languageOptions: { globals: { ...globals.node } }
   }
 ]

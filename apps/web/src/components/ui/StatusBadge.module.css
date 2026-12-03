@@ -1,0 +1,38 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sm {
+  height: 20px;
+  padding: 0 var(--space-2);
+  font-size: 11px;
+}
+
+.md {
+  height: 24px;
+  padding: 0 10px;
+}
+
+.queued {
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.running {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.failed {
+  border-color: rgb(239 102 97 / 0.6);
+  color: var(--status-danger);
+}

@@ -1,0 +1,123 @@
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: 20px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.box {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  background: rgb(255 255 255 / 0.02);
+  color: var(--text-inverse);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.radio {
+  border-radius: 50%;
+}
+
+.root:hover .box {
+  border-color: rgb(255 255 255 / 0.32);
+}
+
+.input:checked + .box,
+.input:indeterminate + .box {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+}
+
+.input:focus-visible + .box {
+  outline: 2px solid var(--verdict-clean);
+  outline-offset: 2px;
+}
+
+.box svg {
+  position: absolute;
+  inset: -1px;
+}
+
+.check,
+.dash {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.check {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  transition:
+    stroke-dashoffset var(--duration-base) var(--ease-emphasized),
+    opacity var(--duration-instant) linear;
+}
+
+.input:checked:not(:indeterminate) + .box .check {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+
+.input:indeterminate + .box .dash {
+  opacity: 1;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-inverse);
+  transform: scale(0);
+  transition: transform var(--duration-fast) var(--ease-emphasized);
+}
+
+.input:checked + .radio .dot {
+  transform: scale(1);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+}
+
+.label {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.description {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
