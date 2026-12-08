@@ -172,15 +172,16 @@ describe("демо-история за 60 дней", () => {
 
   it("сид идемпотентен, эталоны не трогает, статистика и тренды видят историю", async () => {
     const { maintainer } = await seedBase()
+    const now = new Date()
     await seedReferenceAnalyses(prisma, { maintainer })
-    const first = await seedDemoHistory(prisma, { users: { maintainer }, now: NOW })
+    const first = await seedDemoHistory(prisma, { users: { maintainer }, now })
     expect(first.replaced).toBe(0)
     const snapshot = await prisma.analysis.findMany({
       where: { isReference: false },
       select: { prKey: true, score: true, verdict: true, decision: true, headSha: true },
       orderBy: { prKey: "asc" }
     })
-    const second = await seedDemoHistory(prisma, { users: { maintainer }, now: NOW })
+    const second = await seedDemoHistory(prisma, { users: { maintainer }, now })
     expect(second).toEqual({ created: first.created, replaced: first.created })
     const again = await prisma.analysis.findMany({
       where: { isReference: false },
@@ -192,7 +193,7 @@ describe("демо-история за 60 дней", () => {
     const signalsAfterSecond = await prisma.analysisSignal.count({
       where: { analysis: { isReference: false } }
     })
-    await seedDemoHistory(prisma, { users: { maintainer }, now: NOW })
+    await seedDemoHistory(prisma, { users: { maintainer }, now })
     expect(await prisma.analysisSignal.count({ where: { analysis: { isReference: false } } })).toBe(
       signalsAfterSecond
     )

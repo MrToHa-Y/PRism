@@ -137,6 +137,9 @@ export function refreshSession() {
           await wait(REFRESH_RACE_DELAY_MS)
           ;({ response, body } = await requestRefresh())
         }
+        if (response.status >= 500 || response.status === 429) {
+          throw toApiError(response, body)
+        }
         if (!response.ok || !body?.accessToken) {
           accessToken = null
           return null
@@ -144,8 +147,6 @@ export function refreshSession() {
         accessToken = body.accessToken
         sessionListeners.forEach((listener) => listener(body))
         return body
-      } catch {
-        return null
       } finally {
         refreshPromise = null
       }

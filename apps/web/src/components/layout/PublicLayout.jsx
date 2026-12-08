@@ -23,6 +23,7 @@ function useScrolled(threshold = 8) {
 export function PublicHeader() {
   const { status } = useAuth()
   const authed = status === "authenticated"
+  const pending = status === "loading"
   const demoLink = useDemoLink()
   const scrolled = useScrolled()
   const links = [
@@ -49,8 +50,8 @@ export function PublicHeader() {
             </NavLink>
           ))}
         </nav>
-        <div className={styles.actions}>
-          {authed ? (
+        <div className={styles.actions} aria-busy={pending || undefined}>
+          {pending ? null : authed ? (
             <Button size="sm" to="/app">
               Открыть кабинет
             </Button>

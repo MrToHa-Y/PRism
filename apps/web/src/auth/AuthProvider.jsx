@@ -6,10 +6,15 @@ import { useConfig } from "@/hooks/useConfig.js"
 
 export const AuthContext = createContext(null)
 
+export const RESTORE_RETRY_DELAYS_MS = [1000, 2000, 3000, 5000, 5000, 5000]
+
+const GUEST = { status: "guest", user: null, expired: false }
+
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient()
   const { flags, isLoading: configLoading } = useConfig()
   const [state, setState] = useState({ status: "loading", user: null, expired: false })
+  const [serverDown, setServerDown] = useState(false)
 
   const startSession = useCallback((session) => {
     setAccessToken(session.accessToken)
@@ -22,27 +27,40 @@ export function AuthProvider({ children }) {
       return undefined
     }
     let active = true
+    let timer = null
+    const settle = (next) => {
+      if (active) {
+        setState((current) => (current.status === "loading" ? next : current))
+      }
+    }
     if (!flags.AUTH_REFRESH) {
-      setState((current) =>
-        current.status === "loading" ? { status: "guest", user: null, expired: false } : current
-      )
+      settle(GUEST)
       return undefined
     }
-    refreshSession().then((session) => {
-      if (!active) {
-        return
-      }
-      setState((current) => {
-        if (current.status !== "loading") {
-          return current
-        }
-        return session
-          ? { status: "authenticated", user: session.user, expired: false }
-          : { status: "guest", user: null, expired: false }
-      })
-    })
+    const attempt = (index) => {
+      refreshSession()
+        .then((session) => {
+          if (active) {
+            setServerDown(false)
+          }
+          settle(session ? { status: "authenticated", user: session.user, expired: false } : GUEST)
+        })
+        .catch(() => {
+          if (!active) {
+            return
+          }
+          setServerDown(true)
+          if (index >= RESTORE_RETRY_DELAYS_MS.length) {
+            settle(GUEST)
+            return
+          }
+          timer = setTimeout(() => attempt(index + 1), RESTORE_RETRY_DELAYS_MS[index])
+        })
+    }
+    attempt(0)
     return () => {
       active = false
+      clearTimeout(timer)
     }
   }, [configLoading, flags.AUTH_REFRESH])
 
@@ -97,6 +115,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       ...state,
+      serverDown,
       isAdmin: state.user?.role === "ADMIN",
       login,
       demoLogin,
@@ -104,7 +123,7 @@ export function AuthProvider({ children }) {
       logout,
       updateUser
     }),
-    [state, login, demoLogin, register, logout, updateUser]
+    [state, serverDown, login, demoLogin, register, logout, updateUser]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

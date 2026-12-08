@@ -19,9 +19,10 @@ export function ConfigProvider({ children }) {
   const query = useQuery({
     queryKey: qk.config(),
     queryFn: ({ signal }) => getConfig({ signal }),
-    staleTime: Infinity,
+    staleTime: 0,
     gcTime: Infinity,
-    retry: 1
+    retry: 2,
+    retryDelay: (attempt) => 1000 * 2 ** attempt
   })
 
   const value = useMemo(() => {
@@ -34,9 +35,10 @@ export function ConfigProvider({ children }) {
       demoMode: config?.demoMode ?? false,
       appSlug: config?.appSlug ?? null,
       isLoading: query.isPending,
+      retrying: query.isPending && query.failureCount > 0,
       error: query.error ?? null
     }
-  }, [query.data, query.isPending, query.error])
+  }, [query.data, query.isPending, query.failureCount, query.error])
 
   return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>
 }

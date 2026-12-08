@@ -139,6 +139,45 @@ describe("apiFetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it("throws instead of ending the session when the server is restarting", async () => {
+    setAccessToken(null)
+    mockFetch(async () => new Response("", { status: 502 }))
+
+    const error = await refreshSession().catch((caught) => caught)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error.status).toBe(502)
+  })
+
+  it("throws NETWORK_ERROR from refresh when the server is unreachable", async () => {
+    setAccessToken(null)
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch")
+      })
+    )
+
+    const error = await refreshSession().catch((caught) => caught)
+
+    expect(error).toMatchObject({ status: 0, code: "NETWORK_ERROR" })
+  })
+
+  it("keeps the session when refresh hits a server outage during a request", async () => {
+    setAccessToken("old")
+    const listener = vi.fn()
+    const off = onAuthFailure(listener)
+    mockFetch((url) =>
+      url.endsWith("/auth/refresh") ? new Response("", { status: 503 }) : expired()
+    )
+
+    const error = await apiFetch("/analyses").catch((caught) => caught)
+
+    expect(error.status).toBe(503)
+    expect(listener).not.toHaveBeenCalled()
+    off()
+  })
+
   it("calls onAuthFailure when refresh fails", async () => {
     setAccessToken("old")
     const listener = vi.fn()

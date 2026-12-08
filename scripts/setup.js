@@ -7,12 +7,14 @@ import { fileURLToPath } from "node:url"
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const isWindows = process.platform === "win32"
 
+function spawnCommand(command, args, options) {
+  return isWindows
+    ? spawnSync([command, ...args].join(" "), { ...options, shell: true })
+    : spawnSync(command, args, options)
+}
+
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
-    cwd: options.cwd ?? root,
-    stdio: "inherit",
-    shell: isWindows
-  })
+  const result = spawnCommand(command, args, { cwd: options.cwd ?? root, stdio: "inherit" })
   if (result.status !== 0) {
     console.error(`\nКоманда завершилась с ошибкой: ${command} ${args.join(" ")}`)
     process.exit(result.status ?? 1)
@@ -20,7 +22,7 @@ function run(command, args, options = {}) {
 }
 
 function hasCommand(command, args) {
-  const result = spawnSync(command, args, { stdio: "ignore", shell: isWindows })
+  const result = spawnCommand(command, args, { stdio: "ignore" })
   return result.status === 0
 }
 
@@ -90,6 +92,8 @@ run("docker", ["compose", "-f", "infra/docker-compose.dev.yml", "up", "-d", "--w
 
 const schema = join(root, "apps/api/prisma/schema.prisma")
 if (existsSync(schema)) {
+  console.log("\nГенерирую клиент Prisma...")
+  run("npx", ["prisma", "generate"], { cwd: join(root, "apps/api") })
   console.log("\nПрименяю миграции и сид...")
   run("npx", ["prisma", "migrate", "deploy"], { cwd: join(root, "apps/api") })
   run("npx", ["prisma", "db", "seed"], { cwd: join(root, "apps/api") })
