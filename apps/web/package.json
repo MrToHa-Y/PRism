@@ -17,7 +17,7 @@
     "@fontsource/unbounded": "^5.3.0",
     "@prism/shared": "*",
     "@tanstack/react-query": "^5.108.4",
-    "lucide-react": "^1.86.0",
+    "lucide-react": "^1.88.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router": "^7.18.7",
